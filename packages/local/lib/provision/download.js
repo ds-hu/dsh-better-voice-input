@@ -187,8 +187,12 @@ async function downloadOnce(url, options) {
       source: originOf(url),
     })
   }
-  const declaredLength = Number(response.headers.get('content-length'))
-  if (Number.isFinite(declaredLength) && declaredLength !== asset.bytes) {
+  // `Content-Length` is optional (HF's CDN answers with chunked transfer encoding for some
+  // redirects), so a missing header means "unknown", never zero. Only a declared numeric value is
+  // comparable with the pinned size.
+  const declaredHeader = response.headers.get('content-length')
+  const declaredLength = declaredHeader === null || declaredHeader.trim() === '' ? undefined : Number(declaredHeader)
+  if (declaredLength !== undefined && Number.isFinite(declaredLength) && declaredLength !== asset.bytes) {
     await response.body?.cancel().catch(() => undefined)
     throw new DownloadError('size', `Downloading ${resource} from ${originOf(url)} declared ${declaredLength} bytes, expected ${asset.bytes}`, {
       source: originOf(url),
