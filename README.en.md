@@ -3,7 +3,8 @@
 [中文 →](README.md)
 
 **21 speech-recognition services for the DeepSeek Harness Web GUI, plus a DeepSeek-App-style
-hold-to-talk composer.**
+hold-to-talk composer with live streaming text, a fly-to-composer animation and a configurable
+keyboard shortcut.**
 
 ![Hold the composer to talk: blue recording overlay and red cancel overlay](https://raw.githubusercontent.com/ds-hu/dsh-better-voice-input/main/docs/preview-en.svg)
 
@@ -16,9 +17,20 @@ hold-to-talk composer.**
   you like.
 - **Hold the composer to talk.** Desktop and touch share one hold detector: hold the input box to
   get a full-screen recording overlay with a live waveform; slide up into the cancel zone and
-  release to discard, release anywhere else to transcribe.
+  release to discard, release anywhere else to transcribe. With a streaming model (X-ASR) the
+  transcript appears live above the overlay while you speak and flies into the composer on release.
+- **Configurable shortcut.** Record a key combination (for example `Ctrl+Shift+Space`) in the
+  settings and hold it to dictate from anywhere in a conversation; `Esc` cancels, releasing
+  inserts.
+- **Never fights the keyboard.** On phones, holding the composer while the caret is in the input
+  and the virtual keyboard is open no longer starts recording (which used to push the keyboard
+  away and shift the overlay). Dismiss the keyboard and hold to talk; live text can be switched
+  off in settings.
 - **Your choice on release.** The transcript is inserted into the draft by default; a setting makes
   release send the message instead.
+- **Self-hosted friendly.** The OpenAI-compatible entry takes any base URL and model name and lets
+  the API key stay empty, so a local X-ASR model exposed as an OpenAI
+  `/v1/audio/transcriptions` endpoint just works.
 - **Offline local models.** The 7 local families run entirely on this machine once downloaded —
   audio never leaves it, and no GPU is required.
 - **Keys stay on the host.** API keys entered in the settings page are written to the local config
@@ -26,13 +38,16 @@ hold-to-talk composer.**
 
 ## Settings
 
-![Settings page: pick a speech service, download a local model, choose the release behavior](https://raw.githubusercontent.com/ds-hu/dsh-better-voice-input/main/docs/preview-settings.svg)
+![Settings page: pick a speech service, download a local model, choose the release behavior](https://raw.githubusercontent.com/ds-hu/dsh-better-voice-input/main/docs/preview-settings-en.svg)
 
 1. After installing, enable this plugin in **Plugins** and open its detail page → **Settings**.
-2. Pick a cloud service and paste its API key (environment variables work as a fallback), or
-   download a local model.
-3. Optionally change *on release* from **insert draft** to **send**.
-4. Back in a conversation, put the caret where the text should go and hold the composer.
+2. Both lists are master-detail: pick a model first, then only that model's form appears, so a
+   phone never scrolls through every field at once.
+3. Pick a cloud service and paste its API key (environment variables work as a fallback; the
+   OpenAI-compatible self-hosted entry may stay empty), or download a local model. Under
+   *Interaction* you can turn live text off; under *Shortcut* you can record a key combination.
+4. Back in a conversation, put the caret where the text should go and hold the composer (or hold
+   the shortcut).
 
 ## Cloud services
 
@@ -41,7 +56,7 @@ hold-to-talk composer.**
 | SiliconFlow | `FunAudioLLM/SenseVoiceSmall` | `SILICONFLOW_API_KEY` |
 | Volcengine | `bigmodel` (flash) | `VOLCENGINE_API_KEY` |
 | ElevenLabs | `scribe_v3` | `ELEVENLABS_API_KEY` |
-| OpenAI | `gpt-transcribe` | `OPENAI_API_KEY` |
+| OpenAI / OpenAI-compatible | `gpt-transcribe` (editable) | `OPENAI_API_KEY` (optional) |
 | OpenRouter | `qwen/qwen3-asr-1.7b` | `OPENROUTER_API_KEY` |
 | DashScope (Alibaba Cloud) | `qwen-audio-3.1-asr-flash` | `DASHSCOPE_API_KEY` |
 | DeepSeek | service default | `DEEPSEEK_API_KEY` |
@@ -53,8 +68,9 @@ hold-to-talk composer.**
 | Zhipu GLM | `glm-asr-2512` | `ZHIPU_API_KEY` |
 | Cohere | `cohere-transcribe-03-2026` | `COHERE_API_KEY` |
 
-Every service accepts a custom base URL (proxies, regional endpoints) and its documented model,
-language-hint and hotword options.
+Most services accept a custom base URL (proxies, regional endpoints) and their documented model
+and language-hint options. The OpenAI-compatible entry can point at a fully self-hosted gateway
+(for example a local X-ASR model exposed through an OpenAI endpoint) with no API key at all.
 
 ## Local models
 

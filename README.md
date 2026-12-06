@@ -3,7 +3,7 @@
 [English →](README.en.md)
 
 为 DeepSeek Harness 的 Web GUI 增加 **21 个语音识别服务**，并把输入框变成 DeepSeek App 那样
-**按住说话**的录音入口。
+**按住说话**的录音入口：支持实时流式转写、浮层文字落位动画，以及可自定义的快捷键长按。
 
 ![按住输入框说话：蓝色录音浮层与上滑取消的红色浮层](https://raw.githubusercontent.com/ds-hu/dsh-better-voice-input/main/docs/preview.svg)
 
@@ -14,8 +14,15 @@
   DeepSeek），加上 7 个在本机运行的模型系列（SenseVoice、FunASR Nano、Qwen3-ASR、Parakeet、
   GigaAM、FireRedASR、X-ASR）。在插件面板里选中即用，随时切换。
 - **按住输入框说话。** 桌面与触屏共用同一套长按判定：按住输入框出现全屏录音浮层与实时波形，
-  上滑离开取消区、松手取消，其他位置松手开始转写。
+  上滑离开取消区、松手取消，其他位置松手开始转写。挑中支持流式的模型（X-ASR）时，转写文字会
+  在录音过程中实时出现在浮层上方，松手后从屏幕中间平滑飞入输入框。
+- **自定义快捷键。** 除按住输入框外，还可以在设置里录一个组合键（例如 `Ctrl+Shift+Space`），
+  长按它随时开始语音输入；`Esc` 取消，松手插入。桌面、移动端行为一致。
+- **不打扰输入法。** 手机点开键盘、光标在输入框里时，长按输入框不会再触发录音（避免键盘被推走、
+  浮层错位）；收起键盘后按住即可录音。提供开关可实时显示识别文字。
 - **松手之后由你决定。** 默认把识别结果插入草稿光标处，也可以在设置里改成松手直接发送。
+- **自部署也能用。** OpenAI 兼容服务可填任意 base URL 与模型名，API Key 允许留空，直接把本地
+  X-ASR 之类以 OpenAI `/v1/audio/transcriptions` 暴露的模型接进来。
 - **本地模型可离线。** 7 个本地系列下载后完全在本机推理，音频不出机器；不需要 GPU。
 - **密钥留在本机。** 设置页里填写的 API Key 只写到本机配置文件，界面始终只显示掩码。
 
@@ -24,9 +31,11 @@
 ![设置页：选择语音服务、下载本地模型、选择松手行为](https://raw.githubusercontent.com/ds-hu/dsh-better-voice-input/main/docs/preview-settings.svg)
 
 1. 安装后在 **Plugins** 面板启用本插件，打开详情页 → **设置**。
-2. 选择云端服务并填写 API Key（也支持环境变量兜底），或下载一个本地模型。
-3. 需要的话，把「松手之后」从 **插入草稿** 改为 **直接发送**。
-4. 回到对话，把光标放到要插入文字的位置，按住输入框说话。
+2. 云端/本地两个列表都是「先选模型、再显示设置」：点选一个模型后才展开它自己的表单，
+   移动端不必在几十个输入框之间找。
+3. 选择云端服务并填写 API Key（也支持环境变量兜底；OpenAI 兼容的自部署服务可留空），
+   或下载一个本地模型；在「交互」里可以关闭实时文字、在「快捷键」里录一个组合键。
+4. 回到对话，把光标放到要插入文字的位置，按住输入框（或长按快捷键）说话。
 
 ## 云端服务
 
@@ -35,7 +44,7 @@
 | SiliconFlow 硅基流动 | `FunAudioLLM/SenseVoiceSmall` | `SILICONFLOW_API_KEY` |
 | 火山引擎 | `bigmodel`（flash） | `VOLCENGINE_API_KEY` |
 | ElevenLabs | `scribe_v3` | `ELEVENLABS_API_KEY` |
-| OpenAI | `gpt-transcribe` | `OPENAI_API_KEY` |
+| OpenAI / OpenAI 兼容 | `gpt-transcribe`（可自定义） | `OPENAI_API_KEY`（可留空） |
 | OpenRouter | `qwen/qwen3-asr-1.7b` | `OPENROUTER_API_KEY` |
 | 阿里云百炼 | `qwen-audio-3.1-asr-flash` | `DASHSCOPE_API_KEY` |
 | DeepSeek | 服务默认 | `DEEPSEEK_API_KEY` |
@@ -47,7 +56,8 @@
 | 智谱 GLM | `glm-asr-2512` | `ZHIPU_API_KEY` |
 | Cohere | `cohere-transcribe-03-2026` | `COHERE_API_KEY` |
 
-所有服务都支持自定义 base URL（代理、区域端点），以及各家文档化的 model、语言提示、热词等选项。
+多数服务支持自定义 base URL（代理、区域端点）与文档化的 model、语言提示等选项；OpenAI 兼容
+一项可以完整指向自建网关（例如把本地 X-ASR 模型以 OpenAI 接口暴露），无需 API Key。
 
 ## 本地模型
 
@@ -81,7 +91,8 @@ dsh plugin --profile <profile> add @ds-hu/dsh-better-voice-input
 ## 环境要求
 
 - DeepSeek Harness **>= 0.2.2-rc.5 < 0.3.0**，Node.js **>= 20.19**。
-- 使用按住说话需要支持 `getUserMedia` 的浏览器（DSH Web GUI）。
+- 使用按住说话需要支持 `getUserMedia` 的浏览器（DSH Web GUI）；流式实时文字还需要
+  `AudioWorklet`，不支持时自动退回整段识别，功能不受影响。
 - 本地模型需要磁盘空间（视变体约几百 MB 到 2 GB）与 CPU，无需 GPU。
 
 ## 隐私

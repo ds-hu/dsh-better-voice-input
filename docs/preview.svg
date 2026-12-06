@@ -44,6 +44,9 @@
 <rect x="460" y="80" width="360" height="640" rx="26" fill="url(#blueglow)"/>
 <rect x="460" y="80" width="360" height="640" rx="26" fill="url(#vig)"/>
 <text x="640" y="322" fill="#cfe6ff" font-size="25" text-anchor="middle" font-family="Songti SC, Noto Serif SC, serif" letter-spacing="3">松手插入，上滑取消</text>
+<text x="640" y="356" fill="#9fc8ff" font-size="12" letter-spacing="2" text-anchor="middle" font-family="-apple-system, Segoe UI, sans-serif">实时转写</text>
+<text x="640" y="392" fill="#eef5ff" font-size="20" text-anchor="middle" font-family="Songti SC, Noto Serif SC, serif">今天的会议改到下午三点。</text>
+<text x="640" y="422" fill="#eef5ff" font-size="20" text-anchor="middle" font-family="Songti SC, Noto Serif SC, serif" opacity=".9">记得带上那份设计稿。</text>
 <rect x="491.0" y="466.0" width="4" height="8.0" rx="2" fill="#dde8ff" opacity="0.55" style="filter:drop-shadow(0 0 6px #9fc8ff)"/>
 <rect x="505.0" y="463.8" width="4" height="12.3" rx="2" fill="#dde8ff" opacity="0.69" style="filter:drop-shadow(0 0 6px #9fc8ff)"/>
 <rect x="519.0" y="461.5" width="4" height="16.9" rx="2" fill="#dde8ff" opacity="0.77" style="filter:drop-shadow(0 0 6px #9fc8ff)"/>
@@ -93,5 +96,5 @@
 <rect x="1177.0" y="462.1" width="4" height="15.7" rx="2" fill="#e06770" opacity="0.77" style="filter:drop-shadow(0 0 6px #ff5f69)"/>
 <rect x="1191.0" y="462.5" width="4" height="14.9" rx="2" fill="#e06770" opacity="0.69" style="filter:drop-shadow(0 0 6px #ff5f69)"/>
 <rect x="1205.0" y="466.0" width="4" height="8.0" rx="2" fill="#e06770" opacity="0.55" style="filter:drop-shadow(0 0 6px #ff5f69)"/>
-<text x="640" y="770" fill="#6f7688" font-size="14" font-family="-apple-system, Segoe UI, sans-serif" text-anchor="middle">按住输入框说话：全屏浮层与 DeepSeek App 一致；默认松手插入草稿，可在设置中改为松手发送。</text>
+<text x="640" y="770" fill="#6f7688" font-size="14" font-family="-apple-system, Segoe UI, sans-serif" text-anchor="middle">按住输入框说话：录音时实时显示转写，松手后文字飞入输入框；默认插入草稿，可在设置中改为发送。</text>
 </svg>

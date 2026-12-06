@@ -34,6 +34,7 @@ const REQUIREMENTS = new Map([
     'docs/ARCHITECTURE.md',
     'docs/VERIFICATION.md',
     'docs/preview-settings.svg',
+    'docs/preview-settings-en.svg',
     'docs/CONTRACTS.md',
   ]],
   ['packages/core', ['lib/index.js', 'lib/catalog/cloud.js', 'lib/catalog/local.js']],

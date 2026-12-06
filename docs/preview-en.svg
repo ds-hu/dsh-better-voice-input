@@ -44,6 +44,9 @@
 <rect x="460" y="80" width="360" height="640" rx="26" fill="url(#blueglow)"/>
 <rect x="460" y="80" width="360" height="640" rx="26" fill="url(#vig)"/>
 <text x="640" y="322" fill="#cfe6ff" font-size="25" text-anchor="middle" font-family="Source Serif Pro, Georgia, serif" letter-spacing="3">Release to insert · slide up to cancel</text>
+<text x="640" y="356" fill="#9fc8ff" font-size="12" letter-spacing="2" text-anchor="middle" font-family="-apple-system, Segoe UI, sans-serif">LIVE TRANSCRIPT</text>
+<text x="640" y="392" fill="#eef5ff" font-size="20" text-anchor="middle" font-family="Songti SC, Noto Serif SC, serif">Let's move today's meeting to 3 p.m.</text>
+<text x="640" y="422" fill="#eef5ff" font-size="20" text-anchor="middle" font-family="Songti SC, Noto Serif SC, serif" opacity=".9">Bring the design doc with you.</text>
 <rect x="491.0" y="466.0" width="4" height="8.0" rx="2" fill="#dde8ff" opacity="0.55" style="filter:drop-shadow(0 0 6px #9fc8ff)"/>
 <rect x="505.0" y="463.8" width="4" height="12.3" rx="2" fill="#dde8ff" opacity="0.69" style="filter:drop-shadow(0 0 6px #9fc8ff)"/>
 <rect x="519.0" y="461.5" width="4" height="16.9" rx="2" fill="#dde8ff" opacity="0.77" style="filter:drop-shadow(0 0 6px #9fc8ff)"/>
@@ -93,5 +96,5 @@
 <rect x="1177.0" y="462.1" width="4" height="15.7" rx="2" fill="#e06770" opacity="0.77" style="filter:drop-shadow(0 0 6px #ff5f69)"/>
 <rect x="1191.0" y="462.5" width="4" height="14.9" rx="2" fill="#e06770" opacity="0.69" style="filter:drop-shadow(0 0 6px #ff5f69)"/>
 <rect x="1205.0" y="466.0" width="4" height="8.0" rx="2" fill="#e06770" opacity="0.55" style="filter:drop-shadow(0 0 6px #ff5f69)"/>
-<text x="640" y="770" fill="#6f7688" font-size="14" font-family="-apple-system, Segoe UI, sans-serif" text-anchor="middle">Hold the composer to talk: the overlay mirrors the DeepSeek App. Insert-draft is the default release action; send is one setting away.</text>
+<text x="640" y="770" fill="#6f7688" font-size="14" font-family="-apple-system, Segoe UI, sans-serif" text-anchor="middle">Hold the composer: the transcript streams in live and flies into the input on release. Insert draft by default; send is a setting.</text>
 </svg>
