@@ -30,7 +30,9 @@ One JSON document per data root (`<dataRoot>/config.json`):
   providers: { 'bvi-cloud-openai': { apiKey: '…', baseURL: '…', model: '…' } },
   local:     { 'bvi-local-sensevoice': { variant: 'small-int8' } },
   preferences: { releaseAction: 'insert', holdDelayMs: 280, cancelDistancePx: 72,
-                 hintDismissed: false, composerHint: true },
+                 hintDismissed: false, composerHint: true, streaming: true,
+                 shortcut: { enabled: false, code: 'Space', ctrl: true, alt: false,
+                             shift: true, meta: false } },
 }
 ```
 
@@ -39,8 +41,10 @@ One JSON document per data root (`<dataRoot>/config.json`):
   `ConfigError('missing-data-root')`. The service row resolves the root before calling it
   (`config.dataRoot`, else `ctx.get('dshHomePath')('better-voice-input')`).
 - `defaultConfig()` — `{ version: 1, providers: {}, local: {}, preferences: defaultPreferences() }`.
-- `defaultPreferences()` — the five keys above; `composerHint` defaults to `true` (the composer
-  shows the “发消息或按住说话” hint until the user hides it in the settings page).
+- `defaultPreferences()` — the keys above; `composerHint` defaults to `true` (the composer
+  shows the “发消息或按住说话” hint until the user hides it in the settings page); `streaming`
+  defaults to `true` (streaming-capable providers show live text while recording); `shortcut`
+  defaults to disabled with `Ctrl+Shift+Space` as the suggested combination.
 - `readConfig(dataRoot)` — missing file → default config; unknown keys are dropped; each invalid
   preference falls back to its default (tolerant read). A structurally corrupt document throws
   `ConfigError` with code `invalid-json`, `invalid-config`, `unsupported-version` or
@@ -52,8 +56,13 @@ One JSON document per data root (`<dataRoot>/config.json`):
   returns the next document. A rejected mutation does not break the queue.
 - `sanitizePreferences(patch, base)` — strict validation for the HTTP path: known keys only,
   `releaseAction ∈ {'insert','send'}`, `holdDelayMs ∈ [150, 1000]`, `cancelDistancePx ∈ [40, 200]`,
-  `hintDismissed`/`composerHint` booleans; invalid known values throw
+  `hintDismissed`/`composerHint`/`streaming` booleans; invalid known values throw
   `ConfigError('invalid-preferences')`.
+- `shortcut` is `{ enabled: boolean, code: string, ctrl, alt, shift, meta: boolean }`. `code` is
+  a `KeyboardEvent.code` value (`Space`, `KeyV`, `F2`, …) of 1–32 `[A-Za-z0-9]` characters and
+  cannot be a bare modifier (`ShiftLeft`, `ControlRight`, …). A shortcut must carry at least one
+  of `ctrl`/`alt`/`meta`, or be a function key (`F1`–`F12`), so a plain letter/space can never
+  hijack typing. `holdDelayMs` is the hold duration for both pointer and keyboard triggers.
 - `maskSecret(value)` — `''` for an empty value, `'…'` for short ones, otherwise
   `first3…last4`; never returns the full value.
 
@@ -110,6 +119,10 @@ object from a **runtime descriptor** (metadata + one of `buildRequest`/`parseRes
   (the user's saved value wins; an empty string counts as “not set” and falls back to the
   environment again). Returns `{ settings, missing }` where `missing` lists required keys as
   `{ key, env? }`. Saved keys without a field descriptor are kept for the adapter.
+- Optional credentials: a field with `required: false` may stay empty; `bearerHeaders('')`
+  returns `{}` so an OpenAI-compatible self-hosted gateway receives no `Authorization` header
+  (the vendor answers 401 if it actually needs one). All required fields are still enforced by
+  `readProviderSettings` before any request is built.
 - The factory trims the transcript text, falls back to the WAV header for `audioSeconds` and to
   the elapsed wall time for `inferenceSeconds`, and maps unexpected adapter errors to
   `ProviderError('parse'|'unsupported')`; `ProviderError`s and caller aborts pass through
@@ -128,13 +141,13 @@ cloud package and is joined with these records there:
 ```js
 {
   id: 'bvi-cloud-openai', vendor: 'openai', location: 'cloud',
-  name: { zh: 'OpenAI 语音识别', en: 'OpenAI speech recognition' },
+  name: { zh: 'OpenAI / OpenAI 兼容服务', en: 'OpenAI / OpenAI-compatible' },
   languages: ['auto', 'zh', 'en', ...],
   docs: 'https://platform.openai.com/docs/guides/speech-to-text',
   env: ['OPENAI_API_KEY'],
   fields: [
-    { key: 'apiKey', type: 'secret', required: true, env: 'OPENAI_API_KEY',
-      label: { zh: 'API Key', en: 'API key' } },
+    { key: 'apiKey', type: 'secret', env: 'OPENAI_API_KEY',
+      label: { zh: 'API Key（自部署服务可留空）', en: 'API key (blank for self-hosted)' } },
     { key: 'baseURL', type: 'url', default: 'https://api.openai.com/v1', label: {...} },
     { key: 'model', type: 'text', default: 'gpt-4o-transcribe', label: {...} },
     { key: 'mode', type: 'select', default: 'fast', label: {...},
@@ -164,6 +177,7 @@ sherpa-onnx configuration inside its worker:
   docs: 'https://…',
   downloadSources: ['https://huggingface.co', 'https://hf-mirror.com'],
   defaultVariant: 'small-int8',
+  streaming: false,                       // true only for X-ASR (native online recognizer)
   runtime: { kind: 'offline' | 'online', threads, vad, segmentation },
   setupEstimate: { recommendedDiskBytes, expectedMemoryBytes, minimumMinutes, maximumMinutes },
   variants: [{
@@ -204,11 +218,21 @@ inside `ctx.effect`. The Connection layer owns the Host/Origin fence and browser
 | `POST /api/better-voice-input/cancel-preparation` | `{ providerId }` | `ctx.speechToText.cancelPreparation(id)` |
 | `POST /api/better-voice-input/transcribe?language=…` | raw `audio/wav` (≤ 8 MiB) | validate canonical WAV, `ctx.speechToText.transcribe`, `{ ok: true, text, audioSeconds, inferenceSeconds }` |
 | `POST /api/better-voice-input/preferences` | partial preferences | validate with `sanitizePreferences` and persist |
+| `POST /api/better-voice-input/stream/start` | `{ providerId?, language? }` | open a live streaming session for a streaming-capable provider → `{ ok:true, sessionId, sampleRate:16000, providerId }` |
+| `POST /api/better-voice-input/stream/chunk?session=…` | raw `application/octet-stream` PCM16LE mono 16 kHz (≤ 1 MiB) | push one live audio chunk → `{ ok:true, partial, bytes }` |
+| `POST /api/better-voice-input/stream/finish?session=…` | — | close the session and return the final transcript `{ ok:true, text, audioSeconds, inferenceSeconds }` |
+| `POST /api/better-voice-input/stream/cancel?session=…` | — | abort and dispose the session (idempotent) |
 
 Body limits: JSON mutations 64 KiB (`MAX_JSON_BODY_BYTES`), transcribe 8 MiB
 (`MAX_TRANSCRIBE_BODY_BYTES`), audio then capped by `limits.maxAudioBytes` after the WAV header is
-checked. `/transcribe` also accepts the JSON compatibility form `{ audioBase64, language?,
-providerId? }` for tests and non-browser callers.
+checked; streaming chunks are capped at 1 MiB each and the session total at
+`limits.maxAudioBytes`. `/transcribe` also accepts the JSON compatibility form `{ audioBase64,
+language?, providerId? }` for tests and non-browser callers.
+
+Streaming sessions live in the service's `api` closure (never in the browser): at most four
+concurrent sessions, 120 s idle TTL with a `.unref()`ed timer, one provider handle each; `finish`,
+`cancel` and expiry dispose the handle, and the row's `ctx.effect` cleanup disposes every live
+session when the plugin unloads. Session ids come from `crypto.randomUUID()`.
 
 Success is HTTP 2xx with `{ ok: true, ... }`; failure is a non-2xx with
 `{ ok: false, code, message }`, where the code is stable (`audio-*`, `provider-*`,
@@ -223,17 +247,22 @@ Success is HTTP 2xx with `{ ok: true, ... }`; failure is a non-2xx with
   "dependency": { "speechToText": true },
   "providers": [{ "id": "bvi-cloud-openai", "name": "…", "location": "cloud",
                   "languages": ["auto", "zh"],
-                  "preparation": { "phase": "ready" } }],
+                  "preparation": { "phase": "ready" },
+                  "streaming": false }],
   "selection": { "providerId": "bvi-cloud-openai", "language": "zh" },
   "config": { "bvi-cloud-openai": { "configured": true,
               "fields": { "apiKey": "sk-…4f2a", "baseURL": "…" } } },
   "cloud":   [{ "id": "bvi-cloud-openai", "name": { "zh": "…", "en": "…" },
-                "languages": [], "env": [], "fields": [], "docs": "…", "configured": true }],
+                "languages": [], "env": [], "fields": [], "docs": "…", "configured": true,
+                "streaming": false }],
   "local":   [{ "id": "bvi-local-sensevoice", "name": { "zh": "…", "en": "…" },
                 "languages": [], "variants": [], "defaultVariant": "…", "variant": "…",
-                "downloadSources": [], "install": { "phase": "unprepared" } }],
+                "downloadSources": [], "streaming": false,
+                "install": { "phase": "unprepared" } }],
   "preferences": { "releaseAction": "insert", "holdDelayMs": 280, "cancelDistancePx": 72,
-                   "hintDismissed": false, "composerHint": true },
+                   "hintDismissed": false, "composerHint": true, "streaming": true,
+                   "shortcut": { "enabled": false, "code": "Space", "ctrl": true,
+                                 "alt": false, "shift": true, "meta": false } },
   "limits": { "maxAudioBytes": 4194304, "maxDurationSeconds": 120 }
 }
 ```
@@ -246,8 +275,8 @@ uses the same normalization for the local provider's official preparation state
 (`{ phase: 'unprepared' }` while the row is not registered). Secrets only ever appear masked.
 
 `lib/api.js` is the testable half: `createApi({ store, catalogs, getSpeech, env, logger, limits })`
-returns `state`, `saveConfig`, `select`, `prepare`, `cancelPreparation`, `transcribe` and
-`savePreferences`; `toErrorPayload(error)` maps `ApiError` / `WavError` / `ProviderError` /
+returns `state`, `saveConfig`, `select`, `prepare`, `cancelPreparation`, `transcribe`,
+`savePreferences`, `startStream`, `pushStream`, `finishStream`, `cancelStream` and `dispose`; `toErrorPayload(error)` maps `ApiError` / `WavError` / `ProviderError` /
 `ConfigError` / aborts to the HTTP status and envelope above. `lib/store.js` wraps the data root
 in `read()`/`update()`.
 
@@ -279,6 +308,97 @@ the configured cloud/local counts.
 `POST /api/better-voice-input/prepare`, `POST /api/better-voice-input/cancel-preparation`,
 `POST /api/better-voice-input/transcribe?language=…`). Gesture, overlay and audio rules:
 `docs/ARCHITECTURE.md` §4.
+
+## Streaming extension (v0.2, our providers only)
+
+The official speech seam has no streaming API, so live transcripts use a **service-owned relay**
+plus an optional extension object on our own registered providers. Nothing official is modified.
+
+### `provider.bviStreaming` (cloud/local packages → service)
+
+```js
+provider.bviStreaming = {
+  /**
+   * @param {{ language?: string }} options - selected language, already validated by the caller.
+   * @returns {Promise<{
+   *   push(pcm: Uint8Array): Promise<{ partial: string }>,   // PCM16LE, mono, 16 kHz
+   *   finish(): Promise<{ text: string, audioSeconds: number, inferenceSeconds: number }>,
+   *   cancel(): Promise<void>,
+   * }>}
+   */
+  async start(options) { … },
+}
+```
+
+- Only providers whose catalog record declares `streaming: true` may implement it; the service
+  marks those entries in `/state` (`providers[].streaming`) and refuses `/stream/start` for any
+  other provider (`streaming-unavailable`, HTTP 409).
+- The service obtains the provider object with `ctx.speechToText.resolve({ audio: new
+  Uint8Array(0), language, providerId })` and checks `provider.bviStreaming` at request time.
+  The pinned provider lifetime is the session lifetime; `/stream/finish|cancel` release it.
+- `partial` is the **cumulative** transcript so far (the browser replaces the live line). Empty
+  strings are valid. `finish()` settles exactly once; `cancel()` is idempotent and must release
+  the worker stream.
+- `bviStreaming` is the only non-official property we add to a provider object; official
+  consumers ignore it.
+
+### Worker private protocol (`packages/local`, X-ASR only)
+
+`sherpa-onnx-node`'s `OnlineRecognizer` provides incremental results. The worker child exposes
+four authenticated loopback routes (bearer token, `127.0.0.1`, ephemeral port — same transport as
+`/transcribe`):
+
+| Method + path | Body | Answer |
+| --- | --- | --- |
+| `POST /stream/start?language=…` | — | `{ streamId }` (one live stream per worker) |
+| `POST /stream/chunk?stream=…` | raw PCM16LE mono 16 kHz | `{ partial, bytes }` |
+| `POST /stream/finish?stream=…` | — | `{ text, audioSeconds }` |
+| `POST /stream/cancel?stream=…` | — | `{ ok: true }` |
+
+The final decode uses the same drain protocol as the batch path (drain → two 480 ms silence
+chunks → `inputFinished()` → drain) and the same `adapter.sanitize` text policy. Model
+configuration literals are **unchanged** — streaming reuses the existing X-ASR
+`OnlineRecognizer` config. The parent runtime exposes `startStream/pushStream/finishStream/
+cancelStream` and measures `inferenceSeconds` on the parent side.
+
+### Browser contract (`packages/input`)
+
+- Trigger rules: the pointer hold only starts when the composer editor is **not** focused on a
+  touch device and the virtual keyboard is closed (see ARCHITECTURE §4.2). The optional keyboard
+  shortcut follows the `preferences.shortcut` object.
+- Streaming path is selected per recording: `preferences.streaming === true` **and**
+  `state.providers[selected].streaming === true` **and** `AudioWorklet` (or `ScriptProcessor`)
+  capture is available. Otherwise the existing whole-WAV `MediaRecorder` path runs unchanged.
+- Audio: Float32 frames → 16 kHz PCM16LE; a `POST /stream/chunk` runs every ~200 ms (no
+  overlapping requests); overlay shows `partial` live above the waveform.
+- Release: `POST /stream/finish` → final text → flight animation → `insertText`/`setDraft` as in
+  the batch path (`send` action and the conflict fallbacks are shared). Slide-up cancel and
+  Escape call `POST /stream/cancel` and insert nothing.
+- Keyboard shortcut: a configured `code`+modifier combination starts the same hold flow; keyup
+  releases, Escape cancels. It only fires while the composer exists and focus is not inside a
+  different input/textarea (so settings forms keep typing normally).
+- The flight animation is DOM-only: a `.bvi-flight` clone of the final line is pinned over the
+  overlay, transformed to the composer input's `getBoundingClientRect()` (~360 ms
+  `cubic-bezier(.2,.8,.2,1)`, opacity/scale), then the real insertion happens. `prefers-reduced-
+  motion` skips the animation.
+
+### Settings page layout (v0.2)
+
+Cloud and local sections are **master-detail**: a compact list of providers/models (name,
+configured/install badge, chevron) and only the selected entry renders its detail card (fields,
+env hint, docs, save; variant, estimate, download/cancel/progress). Selecting a row is local
+component state; the first selection defaults to the current `selection.providerId` (cloud) and
+the first model (local). No API change is needed for this layout.
+
+### OpenAI-compatible endpoints and optional credentials
+
+`bvi-cloud-openai` is the OpenAI **and** OpenAI-compatible entry: `baseURL` and `model` are
+editable and `apiKey` is optional, so a self-hosted gateway (for example an X-ASR model exposed
+through an OpenAI-compatible `/v1/audio/transcriptions` server) works with an empty key. The
+adapter omits the `Authorization` header when the key is empty. CI proves this end-to-end with
+the `openai-compat-smoke` workflow: it downloads the pinned X-ASR model, serves it through a
+local OpenAI-compatible endpoint, runs the real cloud adapter with `apiKey: ''`, and asserts the
+transcript (and that no authorization header was sent).
 
 ## Testing seams
 

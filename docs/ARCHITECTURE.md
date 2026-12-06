@@ -94,6 +94,10 @@ settings page reports the missing official dependency.
   provider-specific container/base64 handling live in the request builder of each adapter.
   Providers that need a different container get an adapter-specific conversion path documented
   in `docs/research/cloud-providers.md`.
+- Credentials are optional per field: `bvi-cloud-openai` doubles as the OpenAI-compatible
+  self-hosted entry (editable `baseURL`/`model`, empty `apiKey` → no `Authorization` header), so a
+  local X-ASR gateway exposed as an OpenAI `/v1/audio/transcriptions` server can be selected
+  directly.
 - Failures throw `Error` messages that the service relays to the UI (no secrets, bounded length).
 
 ### 3.4 Local providers (`local`)
@@ -114,6 +118,11 @@ settings page reports the missing official dependency.
   handshake, a serial decode queue, inference/idle timeouts, crash restart and termination on
   plugin unload or variant switch. Switching variants stops the old worker before starting the new
   one; only the selected family is resident at a time.
+- Streaming (v0.2): X-ASR's `OnlineRecognizer` is also served incrementally. The worker gains
+  four authenticated loopback routes (`/stream/start|chunk|finish|cancel`, PCM16LE 16 kHz);
+  `worker/runtime.js` forwards them and `provider.js` exposes the optional `bviStreaming`
+  extension described in `docs/CONTRACTS.md`. The recognizer configuration is unchanged — the
+  streaming path reuses the exact X-ASR config. Other families stay batch-only.
 - VAD: the shared Silero VAD asset is downloaded alongside the model and used to cut long
   recordings into 15–24 s segments for the families that truncate long inputs (FunASR Nano,
   Qwen3-ASR); the others decode the whole utterance. Exact per-family configuration, language
@@ -125,7 +134,7 @@ settings page reports the missing official dependency.
 
 ### 3.5 Service HTTP API (`service`)
 
-Registered as seven exact Fetch routes through `ctx.connection.fetch.register({ path, methods,
+Registered as eleven exact Fetch routes through `ctx.connection.fetch.register({ path, methods,
 requestBody: 'buffered', fetch })` (`inject = ['connection']`), each under
 `/api/better-voice-input/`. The connection layer owns the Host/Origin fence and browser
 authentication (owner Peer only), so the handlers carry no hand-written same-origin check; the
@@ -140,9 +149,15 @@ a 4xx/5xx with `{ ok: false, code, message }`.
 | `POST /prepare` | `{ providerId, downloadSource? }` — `ctx.speechToText.prepare(...)` |
 | `POST /cancel-preparation` | `{ providerId }` |
 | `POST /transcribe?language=auto` | raw `audio/wav` body (≤ `limits.maxAudioBytes`) — canonical WAV validation then `ctx.speechToText.transcribe`, returns `{ ok: true, text, audioSeconds, inferenceSeconds }` |
-| `POST /preferences` | `{ releaseAction?, holdDelayMs?, cancelDistancePx?, hintDismissed?, composerHint? }` |
+| `POST /preferences` | partial preferences (`releaseAction`, `holdDelayMs`, `cancelDistancePx`, `hintDismissed`, `composerHint`, `streaming`, `shortcut`) |
+| `POST /stream/start` | `{ providerId?, language? }` — open a live session for a `streaming` provider |
+| `POST /stream/chunk?session=…` | raw PCM16LE mono 16 kHz, ≤ 1 MiB — `{ partial }` |
+| `POST /stream/finish?session=…` | final `{ text, audioSeconds, inferenceSeconds }` |
+| `POST /stream/cancel?session=…` | abort + dispose |
 
-A JSON `{ audioBase64 }` body is also accepted on `/transcribe` for tests and as a fallback
+Streaming sessions are held in memory by the `api` closure (max four, 120 s idle TTL, disposed
+on row unload), so no browser state outlives a recording and no Host file is written. A JSON
+`{ audioBase64 }` body is also accepted on `/transcribe` for tests and as a fallback
 carrier; base64 is decoded and validated the same way. `GET /state` is polled by the settings page
 (1.5 s) while a preparation is running and once on open. It is cheap: in-memory snapshot + one
 small file read.
@@ -153,14 +168,19 @@ Registered into `plugins.bundle.config` keyed by `@ds-hu/dsh-better-voice-input`
 official `VoicePreparation` page pattern. Sections:
 
 1. **依赖状态** — official speech-to-text service present? selected provider + language.
-2. **云端服务** — one card per vendor: configured/unconfigured badge, API key (write-only +
-   masked display), base URL, model, vendor-specific fields, env fallback hint, docs link.
-3. **本地模型** — one card per family: variant selector, download / cancel / progress, runtime
-   readiness, languages and disk/memory estimate.
+2. **云端服务** — master-detail: a compact provider list (name + configured badge) plus the
+   detail card of the **selected** provider only (API key write-only + masked, base URL, model,
+   vendor fields, env hint, docs link, save). Nothing is flattened all at once, so a phone only
+   scrolls through the list it is choosing from.
+3. **本地模型** — same master-detail pattern: model list (name, variant, install badge) and a
+   detail pane with variant selector, download / cancel / retry, progress, languages and
+   disk/memory estimate.
 4. **交互** — release action (insert draft / send, default insert), hold delay, slide-up cancel
-   distance, composer placeholder hint (`composerHint`, default on: “发消息或按住说话”), first-run
-   hint reset.
-5. **说明** — audio destination per provider (cloud upload vs local), dependency on the
+   distance, composer placeholder hint (`composerHint`, default on: “发消息或按住说话”), live
+   streaming display toggle (`streaming`, default on), first-run hint reset.
+5. **快捷键** — enable/disable, record a long-press combination, show its label (e.g.
+   `Ctrl+Shift+Space`); validation rejects bare letters/space.
+6. **说明** — audio destination per provider (cloud upload vs local), dependency on the
    official plugin, where data is written.
 
 Only theme tokens (`--dsw-*`) are used; controls are written locally (no Harness client imports).
@@ -186,6 +206,12 @@ slot contract). The slot id is stable, so re-registration on graph updates is id
 - Start conditions: primary button only; not inside an interactive control (`button`, `a`,
   `input`, `select`, `[role=button]`, `[contenteditable=false]`); composer editable and not
   disabled; no active session; not while a transcript is being inserted.
+- **Focused-editor guard (v0.2)**: on touch/pen the hold never starts when the composer editor
+  has focus or the virtual keyboard is open (`visualViewport` height materially shorter than
+  `innerHeight`). The keyboard would otherwise be pushed away mid-gesture, moving the overlay
+  and losing the user's cursor. Desktop mouse users keep the gesture while the editor is focused
+  (no software keyboard). A first tap focuses the editor as usual; the user dismisses the
+  keyboard (tap outside / back) and then holds to speak.
 - Hold window: default 280 ms (`preferences.holdDelayMs`), movement <= 8 px, pointer not
   released/cancelled, window not blurred.
 - On hold commit: suppress `contextmenu`/`selectstart`, clear the text selection, add a
@@ -196,6 +222,12 @@ slot contract). The slot id is stable, so re-registration on graph updates is id
   Escape, window blur and tab hide cancel. Page scroll is prevented during the session.
 - Desktop and mobile share this exact state machine; the only platform-specific inputs are the
   pointer events themselves and optional `navigator.vibrate(10)`.
+- **Keyboard shortcut (v0.2)**: `preferences.shortcut` (e.g. hold `Ctrl+Shift+Space`) starts the
+  same hold flow from a `keydown` (`event.code` + modifiers, no repeat) and releases on `keyup`;
+  Escape cancels. It only fires while a composer exists and the active element is the composer,
+  its card or `document.body` — settings inputs and other forms keep typing normally. The
+  shortcut hold duration is the same `holdDelayMs`. Because the pipeline is shared, insert/send,
+  cancel, streaming and toasts behave identically for pointer and keyboard triggers.
 
 ### 4.3 Overlay states (DeepSeek App replication)
 
@@ -207,6 +239,8 @@ Full-screen (100dvh, safe-area aware), portal to body:
 | recording | deep navy -> electric blue gradient | `松手插入，上滑取消` (or `松手发送，…`) | live waveform bars |
 | cancel-armed | deep maroon -> red gradient | `松手取消` | waveform bars in red |
 | transcribing | last gradient | `正在识别…` | soft pulsing dots |
+| streaming | recording gradient | `松手插入，上滑取消` | live cumulative transcript above the waveform, updating as chunks arrive |
+| settling | recording gradient fading | — | final line cloned into a `.bvi-flight` element and flown to the composer input (~360 ms), then inserted |
 | error | last gradient | failure sentence | dismiss on tap/release |
 
 Motion: 160 ms fade in, 200 ms gradient crossfade, waveform driven by a 60 fps meter from the
@@ -219,6 +253,11 @@ reference; text is centered around 38 % of the viewport height, waveform band ar
   autoGainControl: true } })`; AudioContext kept alive (unlocked from the initial pointer gesture
   so iOS/desktop autoplay policies are satisfied), AudioWorklet (inline blob module) captures
   Float32 frames and posts RMS/peak meter values at ~30 Hz.
+- Two capture modes share one microphone: **batch** keeps `MediaRecorder` and produces the
+  canonical WAV at release; **streaming** (v0.2, selected provider declares `streaming`) taps the
+  AudioWorklet Float32 frames, downsamples to 16 kHz, chunks every ~200 ms and POSTs them to
+  `/stream/chunk`. If `AudioWorklet` is unavailable the recording transparently falls back to
+  batch. The waveform meter works in both modes.
 - Stop: disconnect tracks, resample to 16 kHz linear interpolation, encode canonical mono PCM16
   WAV (44-byte header), enforce `limits.maxAudioBytes`/`maxDurationSeconds`.
 - The recording limit auto-finishes the take instead of dropping it.
@@ -227,6 +266,9 @@ reference; text is centered around 38 % of the viewport height, waveform band ar
 
 ### 4.5 Result handling
 
+- Streaming: `finish` returns the final transcript; a DOM flight clone animates the last live
+  line into the composer, then the normal insertion runs (reduced-motion skips the animation).
+  Slide-up cancel or Escape calls `/stream/cancel` and inserts nothing.
 - `insert` (default): `inputActions.insertText(text, inputActions.captureInsertion())`; if the
   draft moved concurrently, fall back to `setDraft(current + text)`; empty/whitespace -> notice.
 - `send`: insert with the same guards, then `inputActions.submit()` on the next microtask.
@@ -251,19 +293,25 @@ reference; text is centered around 38 % of the viewport height, waveform band ar
   request/response adapters against a local mock HTTP server, service API/host against a fake
   `speechToText` service, local catalog/provision/worker protocol and recognizer-config builders
   (no native load), both browser entries loaded in a `vm` harness (factory contract, placement,
-  gesture state machine, WAV encoder, preference handling), and one cross-component test that
-  holds the 21-provider and release/documentation contracts together.
+  gesture state machine, WAV encoder, preference handling), streaming session relays and the
+  optional-credential path, and one cross-component test that holds the 21-provider and
+  release/documentation contracts together.
 - `npm run lint` is part of `npm run check`; CI (`.github/workflows/ci.yml`) is the only place
   these run, on Node 20 and 22.
 - `.github/workflows/release.yml` publishes core -> service/cloud/local/input -> bundle on a `v*`
   tag, then creates the GitHub release.
-- Optional `workflow_dispatch` smoke workflow (`local-models-smoke.yml`) downloads a pinned model
-  (or every family, one dispatch at a time) and runs one real transcription; it never runs on PRs.
-  Evidence for every catalog variant is recorded in `docs/VERIFICATION.md`.
+- Optional `workflow_dispatch` smoke workflows: `local-models-smoke.yml` downloads a pinned model
+  (or every family, one dispatch at a time) and runs one real transcription;
+  `openai-compat-smoke.yml` downloads the pinned X-ASR model, serves it through a local
+  OpenAI-compatible `/v1/audio/transcriptions` endpoint, drives the real `bvi-cloud-openai`
+  adapter with an **empty API key**, and asserts the transcript plus the absence of an
+  authorization header. Neither runs on PRs. Evidence is recorded in `docs/VERIFICATION.md`.
 
-## 7. Non-goals for v0.1
+## 7. Non-goals for v0.2
 
-- Streaming/partial transcripts (the reference app also shows no partial text).
+- Cloud-side streaming: only providers with a native incremental recognizer stream live (currently
+  local X-ASR); cloud vendors stay batch because their streaming transports are WebSocket
+  protocols that deserve their own adapters.
 - Selecting a browser microphone device (system default only).
 - Downloading models in the browser; all model I/O stays on the host.
 - Replacing the official recording component (both can coexist; keep the official bundle's

@@ -1,6 +1,6 @@
 {
   "name": "@ds-hu/dsh-bvi-local",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "description": "More speech models, local: SenseVoice, FunASR Nano, Qwen3-ASR, Parakeet, GigaAM, FireRedASR and X-ASR run on this machine through sherpa-onnx; models download and verify on first use.",
   "type": "module",
   "main": "lib/index.js",
