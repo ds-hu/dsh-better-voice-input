@@ -1,0 +1,49 @@
+name: Local model smoke test
+
+# Manual, real end-to-end acceptance for the local sherpa-onnx providers: a real download into
+# the CI cache, a real worker process loading the native recognizer and a real transcription.
+# Each family costs hundreds of megabytes (about 10 GB for all seven), so this is never part of
+# the regular CI gate; run it before a release or when touching packages/local.
+on:
+  workflow_dispatch:
+    inputs:
+      family:
+        description: Family to test (all tests one variant of every family)
+        type: choice
+        default: all
+        options: [all, sensevoice, funasr-nano, qwen3-asr, parakeet, giga-am, firered-asr, x-asr]
+      variant:
+        description: Variant id (empty = the family default)
+        type: string
+        required: false
+        default: ''
+      expect-text:
+        description: Require non-empty transcript for every family
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+jobs:
+  smoke:
+    name: Smoke ${{ inputs.family }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+      - run: npm ci
+      - uses: actions/cache@v4
+        with:
+          path: .smoke-models
+          key: local-smoke-${{ inputs.family }}-${{ inputs.variant }}-${{ hashFiles('packages/core/lib/catalog/local.js') }}
+      - name: Download a model and transcribe a sample sentence
+        run: |
+          args=(--family "${{ inputs.family }}" --model-cache .smoke-models)
+          if [ -n "${{ inputs.variant }}" ]; then args+=(--variant "${{ inputs.variant }}"); fi
+          if [ "${{ inputs.expect-text }}" = "true" ]; then args+=(--expect-text); fi
+          node scripts/smoke-local-models.mjs "${args[@]}"

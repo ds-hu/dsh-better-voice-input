@@ -1,0 +1,236 @@
+#!/usr/bin/env node
+/**
+ * CI-only smoke test for the local sherpa-onnx providers.
+ *
+ * This is the acceptance test for the parts unit tests cannot cover: a real model download,
+ * a real worker process loading a real recognizer and a real transcription. It is deliberately
+ * *not* part of `npm test`; `.github/workflows/local-models-smoke.yml` runs it on demand
+ * (`workflow_dispatch`) because it downloads hundreds of megabytes per family.
+ *
+ * Usage (inside the repository, after `npm ci`):
+ *   node scripts/smoke-local-models.mjs --family sensevoice
+ *   node scripts/smoke-local-models.mjs --family qwen3-asr --variant qwen3-0.6b-int8 --expect-text
+ *   node scripts/smoke-local-models.mjs --family all --model-cache .smoke-models
+ *
+ * The script drives the plugin through its public seam: it applies the real `packages/local`
+ * row to a minimal fake ctx, lets the registered provider download/prepare itself, then calls
+ * `transcribe` with a canonical 16 kHz mono PCM16 WAV.
+ */
+import { mkdir, readFile } from 'node:fs/promises'
+import { createWriteStream } from 'node:fs'
+import { pipeline } from 'node:stream/promises'
+import path from 'node:path'
+import process from 'node:process'
+import { pathToFileURL } from 'node:url'
+
+const REPO_ROOT = path.resolve(import.meta.dirname, '..')
+const LOCAL_ROW = path.join(REPO_ROOT, 'packages/local/lib/index.js')
+const CORE_CATALOG = path.join(REPO_ROOT, 'packages/core/lib/catalog/local.js')
+
+/** Default speech samples, tried in order. Override with SMOKE_WAV_URL. */
+const WAV_SOURCES = [
+  'https://huggingface.co/csukuangfj/sherpa-onnx-sense-voice-zh-en-ja-ko-yue-2024-07-17/resolve/main/test_wavs/zh.wav',
+  'https://hf-mirror.com/csukuangfj/sherpa-onnx-sense-voice-zh-en-ja-ko-yue-2024-07-17/resolve/main/test_wavs/zh.wav',
+]
+
+/** Families whose default sample should produce actual Chinese/English text. */
+const EXPECT_TEXT_FAMILIES = new Set(['sensevoice', 'funasr-nano', 'qwen3-asr', 'firered-asr', 'x-asr'])
+
+/** @param {string[]} argv - process argv. */
+function parseArgs(argv) {
+  /** @type {Record<string, string>} */
+  const flags = {}
+  for (let index = 0; index < argv.length; index += 1) {
+    const arg = argv[index]
+    if (!arg.startsWith('--')) throw new Error(`unexpected argument ${arg}`)
+    const key = arg.slice(2)
+    const value = argv[index + 1] !== undefined && !argv[index + 1].startsWith('--') ? argv[++index] : 'true'
+    flags[key] = value
+  }
+  return flags
+}
+
+/** @param {string} text - progress line. */
+function log(text) {
+  console.log(`[smoke-local] ${text}`)
+}
+
+/**
+ * Download the first reachable sample WAV (or reuse the cached one).
+ * @param {string} cacheDir - directory that survives between workflow runs.
+ * @returns {Promise<Uint8Array>} canonical WAV bytes.
+ */
+async function sampleWav(cacheDir) {
+  const cached = path.join(cacheDir, 'sample.wav')
+  try {
+    const bytes = await readFile(cached)
+    if (isRiffWave(bytes)) return bytes
+  } catch {
+    // not downloaded yet
+  }
+  const sources = process.env.SMOKE_WAV_URL ? [process.env.SMOKE_WAV_URL] : WAV_SOURCES
+  let lastFailure
+  for (const url of sources) {
+    for (let attempt = 1; attempt <= 3; attempt += 1) {
+      try {
+        log(`downloading sample ${url} (attempt ${attempt})`)
+        const response = await fetch(url, { redirect: 'follow', signal: AbortSignal.timeout(120_000) })
+        if (!response.ok || !response.body) throw new Error(`HTTP ${response.status}`)
+        await mkdir(path.dirname(cached), { recursive: true })
+        await pipeline(response.body, createWriteStream(cached))
+        const bytes = await readFile(cached)
+        if (!isRiffWave(bytes)) throw new Error('downloaded payload is not a WAV file')
+        return bytes
+      } catch (failure) {
+        lastFailure = failure
+        log(`sample download failed: ${failure instanceof Error ? failure.message : String(failure)}`)
+        await new Promise((resolve) => setTimeout(resolve, 2000 * attempt))
+      }
+    }
+  }
+  throw new Error(`could not download a speech sample: ${lastFailure instanceof Error ? lastFailure.message : String(lastFailure)}`)
+}
+
+/** @param {Uint8Array} bytes - payload. */
+function isRiffWave(bytes) {
+  return bytes.length > 44 && String.fromCharCode(...bytes.subarray(0, 4)) === 'RIFF' && String.fromCharCode(...bytes.subarray(8, 12)) === 'WAVE'
+}
+
+/**
+ * Minimal Cordis-like ctx that captures what the local row registers. The row receives the real
+ * `dataRoot`, so downloads land under the smoke cache and its dispose path can be exercised.
+ * @param {string} dataRoot - host data root.
+ * @param {string} modelsRoot - model cache given to the plugin.
+ * @returns {{ ctx: Record<string, any>, providers: Array<Record<string, any>>, dispose: () => Promise<void> }} harness.
+ */
+function makeHarness(dataRoot, modelsRoot) {
+  const providers = []
+  const cleanups = []
+  const ctx = {
+    effect(callback) {
+      const cleanup = callback()
+      if (typeof cleanup === 'function') cleanups.push(cleanup)
+      return cleanup
+    },
+    get(name) {
+      if (name === 'dshHomePath') return (...parts) => path.join(dataRoot, ...parts)
+      return undefined
+    },
+    speechToText: {
+      register(provider) {
+        providers.push(provider)
+        return async () => {
+          const index = providers.indexOf(provider)
+          if (index >= 0) providers.splice(index, 1)
+        }
+      },
+    },
+    logger: {
+      info: (message) => log(message),
+      warn: (message) => log(`warn: ${message}`),
+      error: (message) => log(`error: ${message}`),
+      debug: () => undefined,
+    },
+    config: { dataRoot: modelsRoot },
+  }
+  return {
+    ctx,
+    providers,
+    async dispose() {
+      for (const cleanup of cleanups.reverse()) {
+        try {
+          await cleanup()
+        } catch (failure) {
+          log(`cleanup failed: ${failure instanceof Error ? failure.message : String(failure)}`)
+        }
+      }
+    },
+  }
+}
+
+/**
+ * Wait until a provider's preparation leaves the in-flight phases, or fail after `timeoutMs`.
+ * @param {Record<string, any>} preparation - provider preparation handle.
+ * @param {number} timeoutMs - maximum wait.
+ * @returns {Promise<void>} resolves when ready.
+ */
+async function waitForReady(preparation, timeoutMs) {
+  let lastPhase = ''
+  const deadline = Date.now() + timeoutMs
+  while (Date.now() < deadline) {
+    const snapshot = preparation.snapshot ? preparation.snapshot() : { phase: 'ready' }
+    const phase = snapshot && typeof snapshot.phase === 'string' ? snapshot.phase : 'ready'
+    if (phase !== lastPhase) {
+      const percent = snapshot && snapshot.progress !== undefined ? `${snapshot.progress}%` : ''
+      log(`preparation: ${phase} ${percent}`.trim())
+      lastPhase = phase
+    }
+    if (phase === 'ready') return
+    if (phase === 'failed' || phase === 'cancelled') {
+      throw new Error(`preparation ended in ${phase}${snapshot && snapshot.error ? `: ${/** @type {any} */ (snapshot.error).message ?? snapshot.error}` : ''}`)
+    }
+    await new Promise((resolve) => setTimeout(resolve, 1000))
+  }
+  throw new Error(`preparation did not become ready within ${timeoutMs} ms (last phase: ${lastPhase})`)
+}
+
+async function main() {
+  const flags = parseArgs(process.argv.slice(2))
+  const cacheDir = path.resolve(flags['model-cache'] ?? '.smoke-models')
+  const dataRoot = path.join(cacheDir, 'data')
+  const modelsRoot = path.join(cacheDir, 'models')
+  await mkdir(modelsRoot, { recursive: true })
+  await mkdir(dataRoot, { recursive: true })
+
+  const { LOCAL_MODELS } = await import(pathToFileURL(CORE_CATALOG).href)
+  const families = flags.family === 'all' || flags.family === undefined
+    ? LOCAL_MODELS.map((model) => model.family)
+    : [flags.family]
+  const wav = await sampleWav(cacheDir)
+
+  const row = await import(pathToFileURL(LOCAL_ROW).href)
+  const harness = makeHarness(dataRoot, modelsRoot)
+  try {
+    await row.apply(harness.ctx, { dataRoot: modelsRoot })
+    const failures = []
+    for (const family of families) {
+      const catalogModel = LOCAL_MODELS.find((model) => model.family === family)
+      if (!catalogModel) {
+        failures.push(`${family}: not in LOCAL_MODELS`)
+        continue
+      }
+      const variant = flags.variant ?? catalogModel.defaultVariant
+      const provider = harness.providers.find((candidate) => candidate.info.id === catalogModel.id)
+      if (!provider) {
+        failures.push(`${family}: no provider registered for ${catalogModel.id}`)
+        continue
+      }
+      const started = Date.now()
+      try {
+        await provider.preparation.prepare({ variant })
+        await waitForReady(provider.preparation, 60 * 60 * 1000)
+        const preparedMs = Date.now() - started
+        log(`prepared ${family}/${variant} in ${(preparedMs / 1000).toFixed(1)} s`)
+        const result = await provider.transcribe({ audio: wav, language: 'auto' }, AbortSignal.timeout(180_000))
+        if (typeof result.text !== 'string') throw new Error('transcribe did not return a text string')
+        if (!(result.inferenceSeconds >= 0)) throw new Error('transcribe did not return inferenceSeconds')
+        const expected = flags['expect-text'] === 'true' || EXPECT_TEXT_FAMILIES.has(family)
+        if (expected && result.text.trim() === '') throw new Error('transcription produced empty text')
+        log(`ok ${family}/${variant}: "${result.text}" (${result.audioSeconds}s audio, ${result.inferenceSeconds}s inference)`)
+      } catch (failure) {
+        const message = failure instanceof Error ? failure.message : String(failure)
+        log(`FAIL ${family}/${variant}: ${message}`)
+        failures.push(`${family}/${variant}: ${message}`)
+      }
+    }
+    if (failures.length > 0) {
+      console.error(`[smoke-local] ${failures.length} failure(s):`)
+      for (const failure of failures) console.error(`  - ${failure}`)
+      process.exitCode = 1
+    }
+  } finally {
+    await harness.dispose()
+  }
+}
+
+await main()
