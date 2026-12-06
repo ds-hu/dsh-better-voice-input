@@ -246,6 +246,8 @@ test('postMultipart accepts an explicit file description and rejects invalid inp
   assert.equal(file.name, 'clip.wav')
   assert.equal(file.type, 'audio/wav')
 
-  await assert.rejects(postMultipart('https://api.test/v1', {}, '', new Uint8Array(1), {}, { fetchImpl }), TypeError)
-  await assert.rejects(postMultipart('https://api.test/v1', {}, 'file', 'not bytes', {}, { fetchImpl }), TypeError)
+  // Invalid arguments are rejected synchronously, before any request is made.
+  assert.throws(() => postMultipart('https://api.test/v1', {}, '', new Uint8Array(1), {}, { fetchImpl }), TypeError)
+  assert.throws(() => postMultipart('https://api.test/v1', {}, 'file', 'not bytes', {}, { fetchImpl }), TypeError)
+  assert.equal(fetchImpl.calls.length, 1, 'no request is made for invalid arguments')
 })
