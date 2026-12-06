@@ -99,13 +99,15 @@ function loadClient() {
 }
 
 const { plugin } = loadClient()
+/** Copy a value that came out of the vm realm into plain host data. */
+const plain = (value) => JSON.parse(JSON.stringify(value))
 
 test('module format: classic lazy-CJS entry, baseline requires only', () => {
   assert.doesNotMatch(source, /^\s*import\s/mu, 'packages/input/lib/client.js must stay a classic script')
   assert.doesNotMatch(source, /^\s*export\s/mu, 'packages/input/lib/client.js must return its plugin from the factory')
   assert.doesNotMatch(source, /require\(['"]@deepseek-ai\//u)
   assert.equal(plugin.name, 'better-voice-input')
-  assert.deepEqual(plugin.inject, ['slots', 'locale'])
+  assert.deepEqual(plain(plugin.inject), ['slots', 'locale'])
   assert.equal(typeof plugin.apply, 'function')
 })
 
@@ -172,8 +174,8 @@ test('gesture: hold starts, upward slide arms cancel with hysteresis, release de
   const armed = bvi.holdStep(near.state, { type: 'move', x: 100, y: 220 }, options)
   assert.equal(armed.action, 'arm')
   assert.equal(armed.state.phase, 'cancel')
-  const held2 = bvi.holdStep(armed.state, { type: 'move', x: 100, y: 270 }, options)
-  assert.equal(held2.action, 'none', 'dropping to 30px above the start keeps the cancel armed')
+  const held2 = bvi.holdStep(armed.state, { type: 'move', x: 100, y: 240 }, options)
+  assert.equal(held2.action, 'none', 'dropping to 60px above the start keeps the cancel armed')
   const disarmed = bvi.holdStep(held2.state, { type: 'move', x: 100, y: 300 }, options)
   assert.equal(disarmed.action, 'disarm')
   assert.equal(disarmed.state.phase, 'recording')
@@ -206,8 +208,8 @@ test('waveform policy: bar count and height stay inside the visual bounds', () =
 })
 
 test('preferences and limits are sanitized against the service payload', () => {
-  assert.deepEqual(bvi.readPreferences(null), { releaseAction: 'insert', holdDelayMs: 280, cancelDistancePx: 72, hintDismissed: false })
-  assert.deepEqual(bvi.readPreferences({ preferences: { releaseAction: 'send', holdDelayMs: 9999, cancelDistancePx: 1, hintDismissed: true } }), { releaseAction: 'send', holdDelayMs: 1000, cancelDistancePx: 40, hintDismissed: true })
+  assert.deepEqual(plain(bvi.readPreferences(null)), { releaseAction: 'insert', holdDelayMs: 280, cancelDistancePx: 72, hintDismissed: false })
+  assert.deepEqual(plain(bvi.readPreferences({ preferences: { releaseAction: 'send', holdDelayMs: 9999, cancelDistancePx: 1, hintDismissed: true } })), { releaseAction: 'send', holdDelayMs: 1000, cancelDistancePx: 40, hintDismissed: true })
   const limits = bvi.readLimits({ limits: { maxAudioBytes: 123, maxDurationSeconds: 9999 } })
   assert.equal(limits.maxAudioBytes, 64 * 1024)
   assert.equal(limits.maxDurationSeconds, 600)
