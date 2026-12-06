@@ -60,6 +60,8 @@ jobs:
           '
       - run: npm ci
       - run: npm run check
+      - name: Verify the files each package would publish
+        run: node scripts/verify-packages.mjs
 
       - name: Publish library and component packages
         env:

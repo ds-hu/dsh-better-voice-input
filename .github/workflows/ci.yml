@@ -26,3 +26,5 @@ jobs:
           cache: npm
       - run: npm ci
       - run: npm run check
+      - name: Verify the files each package would publish
+        run: node scripts/verify-packages.mjs
