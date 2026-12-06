@@ -152,7 +152,13 @@ export class LocalProvider {
    */
   #publish(state) {
     this.#state = state
-    for (const listener of this.#listeners) listener()
+    for (const listener of this.#listeners) {
+      try {
+        listener()
+      } catch (error) {
+        this.#options.logger(`bvi-local: preparation listener failed: ${messageOf(error)}`)
+      }
+    }
   }
 
   /**
@@ -223,7 +229,7 @@ export class LocalProvider {
     const variant = this.#preparing?.variantId
     switch (progress.phase) {
       case 'checking':
-        this.#publish({ phase: 'checking', step: progress.step ?? 'check', variant })
+        this.#publish({ phase: 'checking', step: progress.step ?? 'check', startedAt: Date.now(), variant })
         return
       case 'downloading':
         this.#publish({
@@ -247,7 +253,7 @@ export class LocalProvider {
         })
         return
       case 'verifying':
-        this.#publish({ phase: 'checking', step: 'verify', variant })
+        this.#publish({ phase: 'checking', step: 'verify', startedAt: Date.now(), variant })
         return
       default:
         return
@@ -267,7 +273,7 @@ export class LocalProvider {
       task.variantId = variant.id
       if (task.controller.signal.aborted) throw task.controller.signal.reason
       this.#assertDownloadSource(variant, task.downloadSource)
-      this.#publish({ phase: 'checking', step: 'check', variant: variant.id })
+      this.#publish({ phase: 'checking', step: 'check', startedAt: Date.now(), variant: variant.id })
       if (this.#runtime.snapshot().state === 'ready' && this.#active !== null && this.#active.variant.id !== variant.id) {
         await this.#runtime.stop('variant-switch')
       }
@@ -338,7 +344,7 @@ export class LocalProvider {
       if (requested === undefined || requested === this.#active?.variant.id) return Promise.resolve()
     }
     const controller = new AbortController()
-    /** @type {typeof current} */
+    /** @type {{ explicit: boolean, variantId: string|undefined, downloadSource: string|undefined, controller: AbortController, promise: Promise<void> }} */
     const task = {
       explicit: requested !== undefined,
       variantId: requested,
@@ -367,7 +373,9 @@ export class LocalProvider {
   async cancel() {
     const task = this.#preparing
     if (task === null) return
-    if (IN_FLIGHT_PHASES.has(this.#state.phase)) this.#publish({ ...this.#state, phase: 'cancelling' })
+    if (IN_FLIGHT_PHASES.has(this.#state.phase)) {
+      this.#publish({ ...this.#state, phase: 'cancelling', startedAt: Date.now() })
+    }
     task.controller.abort(new Error('Local model preparation was cancelled'))
     try {
       await task.promise

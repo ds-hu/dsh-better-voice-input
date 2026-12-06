@@ -106,19 +106,38 @@ export function installedFilePaths(root, model, variant) {
   return paths
 }
 
+/** HuggingFace file URLs are served by either pinned HF host through a path rewrite. */
+const HUGGING_FACE_ORIGINS = new Set(['https://huggingface.co', 'https://hf-mirror.com'])
+
 /**
- * Origins that can serve the selected variant (per-file HuggingFace origins or the archive host).
+ * Origins that can serve the selected variant.
+ *
+ * Per-file HuggingFace variants are reachable from both pinned HF hosts (the downloader rewrites
+ * the URL path onto the chosen origin), while an archive variant is only reachable from the host
+ * that publishes the release asset. The result keeps the catalog order so the UI's source picker
+ * is stable.
  * @param {{ downloadSources?: string[] }} model - catalog record.
  * @param {{ files?: Array<{ url?: string }>, archive?: { url: string } }} variant - catalog variant.
  * @returns {string[]} applicable origins in catalog order.
  */
 export function downloadSourcesForVariant(model, variant) {
-  const used = new Set()
+  /** @type {Set<string>} */
+  const fileOrigins = new Set()
   for (const file of variant.files ?? []) {
-    if (typeof file.url === 'string' && file.url !== '') used.add(new URL(file.url).origin)
+    if (typeof file.url === 'string' && file.url !== '') fileOrigins.add(new URL(file.url).origin)
   }
-  if (variant.archive !== undefined) used.add(new URL(variant.archive.url).origin)
-  return (model.downloadSources ?? []).filter((source) => used.has(source))
+  const archiveOrigin = variant.archive === undefined ? undefined : new URL(variant.archive.url).origin
+  return (model.downloadSources ?? []).filter((source) => {
+    let origin
+    try {
+      origin = new URL(source).origin
+    } catch {
+      return false
+    }
+    if (archiveOrigin !== undefined && origin === archiveOrigin) return true
+    if (fileOrigins.has(origin)) return true
+    return HUGGING_FACE_ORIGINS.has(origin) && [...fileOrigins].some((fileOrigin) => HUGGING_FACE_ORIGINS.has(fileOrigin))
+  })
 }
 
 /**
