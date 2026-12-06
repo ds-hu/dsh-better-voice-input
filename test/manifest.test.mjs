@@ -49,7 +49,8 @@ test('every package pins one version and no package is a second bundle', () => {
     assert.equal(manifest.dsh?.bundle, undefined, `${manifest.name} must not declare dsh.bundle`)
     assert.equal(manifest.license, 'MIT', manifest.name)
     assert.ok(manifest.files.length > 0, dir)
-    assert.ok(existsSync(join(root, dir, 'icon.svg')), `${dir}/icon.svg`)
+    // Only Loader rows get an icon: the shared library is never listed in the panel.
+    if (manifest.icon !== undefined) assert.ok(existsSync(join(root, dir, 'icon.svg')), `${dir}/icon.svg`)
   }
   assert.equal(readJson('packages/core/package.json').dsh, undefined, 'core is a library without rows')
 })
