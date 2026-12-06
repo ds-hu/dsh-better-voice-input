@@ -25,4 +25,7 @@ jobs:
           node-version: ${{ matrix.node }}
           cache: npm
       - run: npm ci
+      - name: Debug config load
+        run: |
+          node -e "import(process.cwd() + '/eslint.config.js').then(() => console.log('CONFIG_OK'), (error) => { console.error('CONFIG_FAIL'); console.error(error); process.exit(1) })"
       - run: npm run check
