@@ -5,3 +5,6 @@ node_modules/
 coverage/
 # Locally installed development profile state (never committed)
 .dsh-dev/
+
+# CI-only local model smoke cache
+/.smoke-models/
