@@ -169,7 +169,6 @@ window.__ModuleLoader__.load({
     function holdStep(state, event, options) {
       const tolerance = options && Number.isFinite(options.moveTolerancePx) ? options.moveTolerancePx : MOVE_TOLERANCE_PX;
       const cancelDistance = options && Number.isFinite(options.cancelDistancePx) ? options.cancelDistancePx : DEFAULTS.cancelDistancePx;
-      const next = { ...state };
       switch (event.type) {
         case 'press': {
           if (state.phase !== 'idle') return { state, action: 'ignore' };
@@ -812,7 +811,7 @@ window.__ModuleLoader__.load({
         }, Math.max(1000, seconds * 1000));
       }
 
-      async function startRecording(state) {
+      async function startRecording() {
         if (busy || controller.disposed) return;
         const inputActions = propsRef.current && propsRef.current.inputActions;
         const span = inputActions && typeof inputActions.captureInsertion === 'function' ? inputActions.captureInsertion() : undefined;
@@ -1004,7 +1003,7 @@ window.__ModuleLoader__.load({
           releaseView();
           return;
         }
-        await startRecording(state);
+        await startRecording();
       }
 
       /* ---------------- gesture listeners ---------------- */
@@ -1312,7 +1311,6 @@ window.__ModuleLoader__.load({
     /* ================================================================ */
 
     let appCtx = null;
-    let translate = (key) => key;
 
     function currentLang() {
       try {
@@ -1329,7 +1327,6 @@ window.__ModuleLoader__.load({
     function apply(ctx) {
       appCtx = ctx;
       ctx.effect(() => ctx.locale.register(NS, { zh, en }), 'better-voice-input: dictionaries');
-      if (ctx.locale && typeof ctx.locale.bind === 'function') translate = ctx.locale.bind(NS);
       ctx.effect(() => mountCss(), 'better-voice-input: stylesheet');
       ctx.effect(() => ctx.slots.inject('conversation.input.overlay', () => ctx.slots.register({
         name: 'conversation.input.overlay',
@@ -1358,7 +1355,7 @@ window.__ModuleLoader__.load({
       zh,
       en,
       currentLang,
-      setTestRuntime(ctx) { appCtx = ctx; translate = ctx && ctx.locale && ctx.locale.bind ? ctx.locale.bind(NS) : (key) => key; },
+      setTestRuntime(ctx) { appCtx = ctx; },
       HoldToTalkOverlay,
       createRuntime,
     };
