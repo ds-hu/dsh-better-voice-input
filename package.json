@@ -60,7 +60,6 @@
     "locale/*.json",
     "icon.svg",
     "README.md",
-    "README.zh-CN.md",
     "docs/ARCHITECTURE.md",
     "docs/CONTRACTS.md",
     "docs/DETAIL.md",
@@ -68,7 +67,8 @@
     "docs/preview.svg",
     "docs/preview-en.svg",
     "LICENSE",
-    "NOTICE"
+    "NOTICE",
+    "README.en.md"
   ],
   "scripts": {
     "lint": "eslint .",
