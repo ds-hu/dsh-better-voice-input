@@ -42,8 +42,12 @@ jobs:
           path: .smoke-models
           key: local-smoke-${{ inputs.family }}-${{ inputs.variant }}-${{ hashFiles('packages/core/lib/catalog/local.js') }}
       - name: Download a model and transcribe a sample sentence
+        env:
+          SMOKE_FAMILY: ${{ inputs.family }}
+          SMOKE_VARIANT: ${{ inputs.variant }}
+          SMOKE_EXPECT_TEXT: ${{ inputs.expect-text }}
         run: |
-          args=(--family "${{ inputs.family }}" --model-cache .smoke-models)
-          if [ -n "${{ inputs.variant }}" ]; then args+=(--variant "${{ inputs.variant }}"); fi
-          if [ "${{ inputs.expect-text }}" = "true" ]; then args+=(--expect-text); fi
+          args=(--family "$SMOKE_FAMILY" --model-cache .smoke-models)
+          if [ -n "$SMOKE_VARIANT" ]; then args+=(--variant "$SMOKE_VARIANT"); fi
+          if [ "$SMOKE_EXPECT_TEXT" = "true" ]; then args+=(--expect-text); fi
           node scripts/smoke-local-models.mjs "${args[@]}"
