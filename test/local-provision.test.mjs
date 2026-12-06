@@ -232,6 +232,28 @@ test('downloadAsset retries once when the declared content length is wrong, then
   assert.equal(harness.hits.length, 2)
 })
 
+test('downloadAsset accepts a missing content length (chunked response)', async (t) => {
+  const payload = Buffer.from('chunked-response-body')
+  const harness = await startServer((_request, response) => {
+    // No `content-length` header: Node falls back to chunked transfer encoding, exactly what
+    // HuggingFace's CDN does after some redirects. A missing header must mean "unknown size",
+    // not zero bytes.
+    response.writeHead(200, { 'content-type': 'application/octet-stream' })
+    response.write(payload.subarray(0, 5))
+    response.end(payload.subarray(5))
+  })
+  t.after(() => harness.close())
+  const directory = await scratch(t)
+  const destination = join(directory, 'model.bin')
+  const result = await downloadAsset({
+    asset: { bytes: payload.length, sha256: sha256(payload), url: `${harness.origin}/file` },
+    destination,
+  })
+  assert.equal(result.skipped, false)
+  assert.deepEqual(await readFile(destination), payload)
+  assert.deepEqual(harness.hits, ['/file'])
+})
+
 test('downloadAsset aborts cleanly and removes the .part file', async (t) => {
   const total = 4 * 1024 * 1024
   const harness = await startServer((_request, response) => {
