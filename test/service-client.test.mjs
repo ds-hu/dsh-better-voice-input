@@ -443,13 +443,87 @@ test('the summary view reflects the last loaded state and the page follows the a
   }
 })
 
+test('the page is split into three keyboard-navigable tabs that keep every panel mounted', async () => {
+  const fixture = setupClient()
+  await fixture.render()
+  const tabs = fixture.react.flatten().filter((node) => node.props.role === 'tab')
+  assert.deepEqual(tabs.map((tab) => tab.props.id), ['bvi-tab-services', 'bvi-tab-models', 'bvi-tab-interaction'])
+  assert.deepEqual(tabs.map((tab) => tab.props['aria-selected']), ['true', 'false', 'false'])
+  assert.deepEqual(tabs.map((tab) => tab.props['aria-controls']), ['bvi-panel-services', 'bvi-panel-models', 'bvi-panel-interaction'])
+  assert.equal(tabs[0].props.tabIndex, 0, 'the active tab is reachable with Tab')
+  assert.equal(tabs[1].props.tabIndex, -1, 'inactive tabs are roving-focus targets only')
+
+  const services = fixture.react.findByTestId('panel-services')
+  const models = fixture.react.findByTestId('panel-models')
+  const interaction = fixture.react.findByTestId('panel-interaction')
+  assert.ok(services && models && interaction, 'all three panels stay mounted')
+  assert.equal(services.props.hidden, undefined, 'the services panel is shown by default')
+  assert.equal(models.props.hidden, true)
+  assert.equal(interaction.props.hidden, true)
+  // The hidden panels keep their contract hooks mounted for the rest of the page tests.
+  assert.ok(fixture.react.findByTestId('local-list'))
+  assert.ok(fixture.react.findByTestId('preferences'))
+  assert.ok(fixture.react.findByTestId('notes'))
+
+  fixture.react.findByTestId('tab-models').props.onClick()
+  await flush()
+  assert.equal(fixture.react.findByTestId('tab-models').props['aria-selected'], 'true')
+  assert.equal(fixture.react.findByTestId('tab-services').props['aria-selected'], 'false')
+  assert.equal(fixture.react.findByTestId('panel-models').props.hidden, undefined)
+  assert.equal(fixture.react.findByTestId('panel-services').props.hidden, true)
+
+  // Arrow keys move the selection (and only the freshly rendered handler is wired to the keys).
+  let prevented = 0
+  const tablist = () => fixture.react.find((node) => node.props.role === 'tablist')
+  tablist().props.onKeyDown({
+    key: 'ArrowRight',
+    preventDefault: () => {
+      prevented += 1
+    },
+  })
+  await flush()
+  assert.equal(fixture.react.findByTestId('tab-interaction').props['aria-selected'], 'true')
+  assert.equal(fixture.react.findByTestId('panel-interaction').props.hidden, undefined)
+  assert.equal(prevented, 1, 'the tablist owns arrow-key handling')
+  tablist().props.onKeyDown({
+    key: 'ArrowLeft',
+    preventDefault: () => {
+      prevented += 1
+    },
+  })
+  await flush()
+  assert.equal(fixture.react.findByTestId('tab-models').props['aria-selected'], 'true')
+  assert.equal(fixture.react.findByTestId('panel-models').props.hidden, undefined)
+})
+
+test('the release action is a two-option segmented radio control', async () => {
+  const fixture = setupClient()
+  await fixture.render()
+  const options = fixture.react.findAllByTestId('preference-release')
+  assert.deepEqual(options.map((option) => option.props.value), ['insert', 'send'])
+  assert.equal(options[0].props.checked, true)
+  assert.equal(options[1].props.checked, false)
+  options[1].props.onChange({})
+  await flush()
+  assert.equal(fixture.react.findAllByTestId('preference-release')[1].props.checked, true)
+  const save = fixture.react.findByTestId('preferences-save')
+  assert.equal(save.props.disabled, false)
+  save.props.onClick()
+  await flush()
+  const call = fixture.fetchStub.calls.find((entry) => entry.method === 'POST' && entry.url === `${API_BASE}/preferences`)
+  assert.equal(call.json.releaseAction, 'send')
+})
+
 test('cloud section is master-detail: only the selected provider renders a detail card', async () => {
   const fixture = setupClient({ state: stateWithOptionalProvider() })
   await fixture.render()
   const items = fixture.react.findAllByTestId('cloud-item')
   assert.deepEqual(items.map((item) => item.props['data-provider']), ['bvi-cloud-openai', 'bvi-cloud-openai-compat'])
   assert.equal(items[0].props['aria-pressed'], 'true', 'the current selection is preselected')
+  assert.equal(items[0].props['aria-expanded'], 'true', 'the selected row is expanded')
   assert.equal(items[1].props['aria-pressed'], 'false')
+  assert.equal(items[1].props['aria-expanded'], 'false')
+  assert.equal(items[1].props['aria-controls'], 'bvi-cloud-detail-bvi-cloud-openai-compat')
   assert.equal(fixture.react.findAllByTestId('cloud-card').length, 1, 'only one provider detail is mounted')
   assert.equal(fixture.react.findByTestId('cloud-card').props['data-provider'], 'bvi-cloud-openai')
   assert.equal(fixture.react.text().includes('兼容模型'), false, 'the unselected provider card is not rendered')
@@ -459,6 +533,12 @@ test('cloud section is master-detail: only the selected provider renders a detai
   assert.equal(fixture.react.findByTestId('cloud-card').props['data-provider'], 'bvi-cloud-openai-compat')
   assert.equal(fixture.react.findByTestId('cloud-item').props['aria-pressed'], 'false')
   assert.ok(fixture.react.text().includes('兼容模型'), 'the selected provider expands its fields')
+
+  // A second click on the open row collapses it again, so no detail card remains mounted.
+  fixture.react.findAllByTestId('cloud-item')[1].props.onClick()
+  await flush()
+  assert.equal(fixture.react.findByTestId('cloud-card'), undefined, 'the open row collapses')
+  assert.equal(fixture.react.findAllByTestId('cloud-item')[1].props['aria-expanded'], 'false')
 })
 
 test('optional-credential fields render as optional and an empty key is not sent', async () => {
@@ -625,7 +705,9 @@ test('local section is master-detail and defaults to the first installed model',
   await fixture.render()
   const items = fixture.react.findAllByTestId('local-item')
   assert.deepEqual(items.map((item) => item.props['data-provider']), ['bvi-local-sensevoice', 'bvi-local-x-asr'])
+  assert.equal(items[0].props['aria-expanded'], 'false')
   assert.equal(items[1].props['aria-pressed'], 'true', 'an installed model is preselected')
+  assert.equal(items[1].props['aria-expanded'], 'true')
   assert.equal(fixture.react.findAllByTestId('local-card').length, 1, 'only one model detail is mounted')
   assert.equal(fixture.react.findByTestId('local-card').props['data-provider'], 'bvi-local-x-asr')
   assert.equal(fixture.react.findByTestId('local-install'), undefined, 'a ready model offers no download')
@@ -634,5 +716,6 @@ test('local section is master-detail and defaults to the first installed model',
   items[0].props.onClick()
   await flush()
   assert.equal(fixture.react.findByTestId('local-card').props['data-provider'], 'bvi-local-sensevoice')
+  assert.equal(fixture.react.findAllByTestId('local-item')[0].props['aria-expanded'], 'true')
   assert.ok(fixture.react.findByTestId('local-install'), 'the unprepared model shows the download button')
 })

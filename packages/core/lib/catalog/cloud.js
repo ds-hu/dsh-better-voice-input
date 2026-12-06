@@ -20,6 +20,7 @@ const API_KEY = { zh: 'API Key', en: 'API key' }
 const BASE_URL = { zh: '服务地址', en: 'Base URL' }
 const MODEL = { zh: '模型', en: 'Model' }
 const PROMPT = { zh: '提示词（可选）', en: 'Prompt (optional)' }
+const STREAM_MODEL = { zh: '流式模型', en: 'Streaming model' }
 const ENABLED = { zh: '开启', en: 'On' }
 const DISABLED = { zh: '关闭', en: 'Off' }
 
@@ -68,15 +69,19 @@ const MULTILINGUAL = [
  * record cannot drift from its seam payload.
  *
  * @param {{ vendor: string, name: { zh: string, en: string }, languages: string[], docs: string,
- *           env: string[], fields: CloudCatalogField[], defaultLanguage?: string }} input
+ *           env: string[], fields: CloudCatalogField[], defaultLanguage?: string, streaming?: boolean }} input
  * @returns {CloudCatalogEntry}
  */
-function defineCloudProvider({ vendor, name, languages, docs, env, fields, defaultLanguage }) {
+function defineCloudProvider({ vendor, name, languages, docs, env, fields, defaultLanguage, streaming }) {
   const id = `bvi-cloud-${vendor}`
   const info = { id, name: name.zh, location: 'cloud', languages }
   /** @type {CloudCatalogEntry} */
   const entry = { id, vendor, name, location: 'cloud', languages, docs, env, fields, info }
   if (defaultLanguage !== undefined) entry.defaultLanguage = defaultLanguage
+  // Our own extension: `true` when the vendor ships a realtime websocket engine and the live
+  // relay may use it. The official seams ignore unknown keys; the service uses it to mark the
+  // provider `streaming` in `/state` and the input overlay turns on live text only for those.
+  if (streaming === true) entry.streaming = true
   return entry
 }
 
@@ -118,7 +123,10 @@ export const CLOUD_CATALOG = [
       // Fixed by the vendor: the resource version is selected through this id, not a model.
       { key: 'resourceId', type: 'text', default: 'volc.bigasr.auc_turbo', label: { zh: '资源 ID', en: 'Resource ID' } },
       { key: 'uid', type: 'text', default: 'bvi', label: { zh: '用户标识', en: 'User ID' } },
+      // Realtime (two-way) websocket resource; the batch field above keeps the flash resource.
+      { key: 'streamResourceId', type: 'text', default: 'volc.seedasr.sauc.duration', label: { zh: '流式资源 ID', en: 'Streaming resource ID' } },
     ],
+    streaming: true,
   }),
 
   defineCloudProvider({
@@ -133,7 +141,10 @@ export const CLOUD_CATALOG = [
       { key: 'model', type: 'text', default: 'scribe_v3', label: MODEL },
       { key: 'tagAudioEvents', type: 'select', default: 'false', label: { zh: '标注音频事件', en: 'Tag audio events' }, options: [{ value: 'false', label: DISABLED }, { value: 'true', label: ENABLED }] },
       { key: 'numSpeakers', type: 'text', default: '1', label: { zh: '说话人数', en: 'Speakers' } },
+      // Realtime model (Scribe Live family); the batch `model` above stays independent.
+      { key: 'streamModel', type: 'text', default: 'scribe_v3_live', label: STREAM_MODEL },
     ],
+    streaming: true,
   }),
 
   defineCloudProvider({
@@ -159,7 +170,12 @@ export const CLOUD_CATALOG = [
       // family name is the default instead of copying the reference app.
       { key: 'model', type: 'text', default: 'gpt-transcribe', label: MODEL },
       { key: 'prompt', type: 'text', label: PROMPT },
+      // Realtime transcription model used by the live websocket path. The official Realtime
+      // endpoint only accepts the realtime transcription family, so it stays separate from the
+      // batch model above (a compatible gateway may ignore it).
+      { key: 'streamModel', type: 'text', default: 'gpt-4o-mini-transcribe', label: STREAM_MODEL },
     ],
+    streaming: true,
   }),
 
   defineCloudProvider({
@@ -194,7 +210,10 @@ export const CLOUD_CATALOG = [
       // Both flags only exist on the 3.1 models; other models may reject them.
       { key: 'keepDialect', type: 'select', default: 'false', label: { zh: '保留方言用词', en: 'Keep dialect words' }, options: [{ value: 'false', label: DISABLED }, { value: 'true', label: ENABLED }] },
       { key: 'disfluencyRemoval', type: 'select', default: 'false', label: { zh: '去除口语赘词', en: 'Remove disfluencies' }, options: [{ value: 'false', label: DISABLED }, { value: 'true', label: ENABLED }] },
+      // Realtime websocket model; the batch model above cannot be used on the live channel.
+      { key: 'streamModel', type: 'text', default: 'qwen3-asr-flash-realtime', label: STREAM_MODEL },
     ],
+    streaming: true,
   }),
 
   defineCloudProvider({
@@ -256,6 +275,8 @@ export const CLOUD_CATALOG = [
       { key: 'baseURL', type: 'url', default: 'https://asr.cloud.tencent.com', label: BASE_URL },
       { key: 'engineType', type: 'text', default: '16k_zh', label: { zh: '默认引擎', en: 'Default engine' } },
     ],
+    // The realtime websocket channel reuses `engineType` (16k_* engine ids) as its model.
+    streaming: true,
   }),
 
   defineCloudProvider({
@@ -276,7 +297,10 @@ export const CLOUD_CATALOG = [
       { key: 'baseURL', type: 'url', default: 'https://api.soniox.com', label: BASE_URL },
       { key: 'model', type: 'text', default: 'stt-async-v6', label: MODEL },
       { key: 'strictHints', type: 'select', default: 'false', label: { zh: '严格语言提示', en: 'Strict language hints' }, options: [{ value: 'false', label: DISABLED }, { value: 'true', label: ENABLED }] },
+      // The async `model` above is batch-only; the realtime channel uses its own stt-rt family.
+      { key: 'streamModel', type: 'text', default: 'stt-rt-v6', label: STREAM_MODEL },
     ],
+    streaming: true,
   }),
 
   defineCloudProvider({

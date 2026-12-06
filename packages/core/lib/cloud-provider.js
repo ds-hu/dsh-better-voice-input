@@ -101,6 +101,23 @@ function missingCredentialError(missing) {
 }
 
 /**
+ * Merge one provider's settings and refuse the operation when a required field is still empty.
+ *
+ * Shared by the batch `transcribe` path and the realtime streaming sessions in `@ds-hu/dsh-bvi-cloud`,
+ * so both channels report the same `missing-credential` failure instead of opening a socket first.
+ * @param {Record<string, any>} config - complete configuration document.
+ * @param {Record<string, any>} descriptor - runtime descriptor carrying `id` and `fields`.
+ * @param {Record<string, string|undefined>} [env] - environment fallback source.
+ * @returns {Record<string, string>} merged settings, defaults included.
+ * @throws {ProviderError} with code `missing-credential` when a required field has no source.
+ */
+export function resolveProviderSettings(config, descriptor, env = process.env) {
+  const { settings, missing } = readProviderSettings(config, descriptor, env)
+  if (missing.length > 0) throw missingCredentialError(missing)
+  return settings
+}
+
+/**
  * @param {unknown} error - thrown value.
  * @returns {boolean} whether the value represents a cancellation.
  */
@@ -239,9 +256,7 @@ export function createCloudProvider(descriptor, options = {}) {
       const audio = input?.audio
       if (!(audio instanceof Uint8Array)) throw new ProviderError('unsupported', `${descriptor.id} requires WAV bytes`)
       const language = typeof input?.language === 'string' && input.language !== '' ? input.language : 'auto'
-      const config = await readConfig()
-      const { settings, missing } = readProviderSettings(config, descriptor, env)
-      if (missing.length > 0) throw missingCredentialError(missing)
+      const settings = resolveProviderSettings(await readConfig(), descriptor, env)
       /** @type {unknown} */
       let result
       if (execute !== undefined) {

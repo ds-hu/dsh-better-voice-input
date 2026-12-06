@@ -12,13 +12,48 @@ Node 22, then verifies the exact file list each package would publish
 publishing.
 
 - Latest green run on `main`: see the [CI runs](https://github.com/ds-hu/dsh-better-voice-input/actions/workflows/ci.yml).
+- v0.3.0 pre-merge run on the feature branch:
+  [47636376413](https://github.com/ds-hu/dsh-better-voice-input/actions/runs/47636376413) —
+  406 tests on Node 20 and 22 (eslint clean, every package tarball verified at 0.3.0).
 - Test suites: core config store / WAV / HTTP / cloud provider factory, 14 cloud wire-format
-  adapters against recorded responses, service API, streaming session relay and host routes
-  against a fake speech registry, local catalog / downloads / zip extraction / provider
-  preparation / worker protocol (including the X-ASR `/stream/*` relay), both browser entries in
-  a `vm` React harness (gesture state machine, virtual-keyboard guard, keyboard shortcut, live
-  streaming client, fly-to-composer animation degradation), plus a cross-component test that
-  holds the 21-provider, release-order and documentation contracts together.
+  adapters against recorded responses, six cloud realtime frame codecs plus the shared session
+  lifecycle (fake transport) and the `ws` seam against loopback servers, service API, streaming
+  session relay and host routes against a fake speech registry, local catalog / downloads / zip
+  extraction / provider preparation / worker protocol (including the X-ASR `/stream/*` relay),
+  both browser entries in a `vm` React harness (gesture state machine, virtual-keyboard guard,
+  keyboard shortcut, live streaming client, fly-to-composer animation degradation, tabbed
+  mobile settings page), plus a cross-component test that holds the 21-provider, seven-streaming-
+  family, release-order and documentation contracts together.
+
+## Cloud realtime streaming (v0.3)
+
+No vendor account is part of this repository, so CI cannot open a real vendor websocket. The
+realtime channels are verified in two layers instead:
+
+1. **Protocol codecs** (`test/cloud-stream-elevenlabs|soniox|dashscope|openai|volc|tencent.test.mjs`)
+   instantiate each vendor module with a captured `emit`, assert the exact URL/auth/query strings,
+   handshake frame bytes (including Volcengine's gzip binary framing), audio encodings
+   (base64/binary/resampled 24 kHz), server-frame parsing (partials, finals, error mapping) and the
+   exact commit/finalize frames.
+2. **Lifecycle and transport** (`test/cloud-streaming.test.mjs`, `test/cloud-stream-socket.test.mjs`)
+   drive the shared session with a fake transport (credentials, language checks, handshake failure,
+   early close, cancel, finish deadline, late sends) and the `ws` seam against loopback servers
+   (text/binary frames, 401 upgrade, handshake timeout, one close callback).
+
+A live manual check per vendor is still the acceptance test. With a real key configured in
+**Plugins → 更好的语音输入 → 设置 → 服务**, hold the composer and confirm:
+
+| Vendor | What to check |
+| --- | --- |
+| ElevenLabs | live draft appears while speaking; release inserts the committed transcript; wrong key shows an error and the take is still retranscribed via batch |
+| Soniox | live draft + final agree; a custom `baseURL` proxy reaches `<proxy>/transcribe-websocket` |
+| DashScope | `qwen3-asr-flash-realtime` streaming model; preview keeps earlier utterances across pauses |
+| OpenAI Realtime | official host uses 24 kHz internally (no config needed); a keyless compatible gateway also streams or falls back cleanly |
+| Volcengine | `streamResourceId` resource id accepted; binary frames produce incremental text |
+| Tencent | `engineType` (`16k_zh`) accepted; signed URL connects; `final:1` text inserted on release |
+
+Falling back is not an error: if a live session fails at any step (handshake, vendor error,
+15 s finish deadline), the input component transcribes the same recording through the batch path.
 
 ## Local models — real download and inference
 
@@ -83,10 +118,13 @@ The GitHub release is
 ## What is not verified end-to-end
 
 - **Cloud vendors** are implemented against their public HTTP APIs but were not called with real
-  credentials (no vendor account is part of this repository). Cloud *streaming* is deliberately
-  out of scope: only providers with a native incremental recognizer (local X-ASR) stream live. Wire formats and response parsing are
-  unit-tested against documented response shapes; a live call is the first thing to try when a
-  vendor changes its API.
+  credentials (no vendor account is part of this repository). The six **cloud realtime
+  websocket** channels (ElevenLabs, Soniox, DashScope, OpenAI Realtime, Volcengine, Tencent) are
+  likewise unit-tested at the frame level against the reference app and vendor docs, and their
+  handshake/teardown/timeout behaviour is exercised with fake transports and loopback sockets —
+  but no real vendor handshake, key, or final-transcript timing is part of CI. A live call per
+  vendor is the first thing to try when a vendor changes its realtime API; the input component
+  automatically falls back to batch transcription when a live take fails.
 - **The Web GUI integration** (slot rendering, the overlay's real-browser visuals, and the
   settings page styling) is exercised through a `vm` React harness and the official slot contract,
   not in a browser session, because this repository does not run browsers in CI.

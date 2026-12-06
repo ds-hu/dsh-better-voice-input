@@ -1,69 +1,89 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="1280" height="1000" viewBox="0 0 1280 1000">
 <rect width="1280" height="1000" fill="#0e1014"/>
-<text x="640" y="46" fill="#e8ecf6" font-size="24" text-anchor="middle" font-family="Songti SC, Noto Serif SC, serif">设置 · 先选模型，再改设置</text>
-<text x="60" y="104" fill="#dfe4ee" font-size="19" font-family="Songti SC, Noto Serif SC, serif">云端识别服务</text>
-<text x="300" y="104" fill="#6f7688" font-size="13" font-family="-apple-system, Segoe UI, 'Noto Sans SC', sans-serif">点一个服务，只展开它的设置项</text>
-<rect x="60" y="120" width="400" height="300" rx="16" fill="#16181d" stroke="#282c34"/>
-<rect x="76" y="136" width="368" height="62" rx="12" fill="#182231" stroke="#4f7fd6"/>
-<text x="94" y="162" fill="#e7ebf4" font-size="15" font-family="-apple-system, Segoe UI, 'Noto Sans SC', sans-serif">火山引擎 Volcengine</text>
-<text x="94" y="183" fill="#6fae7d" font-size="12" font-family="-apple-system, Segoe UI, 'Noto Sans SC', sans-serif">已配置</text>
-<text x="424" y="174" fill="#8fb6ff" font-size="16" text-anchor="end" font-family="-apple-system, Segoe UI, 'Noto Sans SC', sans-serif">›</text>
-<rect x="76" y="206" width="368" height="62" rx="12" fill="#1a1d23" stroke="#262a32"/>
-<text x="94" y="232" fill="#e7ebf4" font-size="15" font-family="-apple-system, Segoe UI, 'Noto Sans SC', sans-serif">阿里云百炼 DashScope</text>
-<text x="424" y="244" fill="#555c6b" font-size="16" text-anchor="end" font-family="-apple-system, Segoe UI, 'Noto Sans SC', sans-serif">›</text>
-<rect x="76" y="276" width="368" height="62" rx="12" fill="#1a1d23" stroke="#262a32"/>
-<text x="94" y="302" fill="#e7ebf4" font-size="15" font-family="-apple-system, Segoe UI, 'Noto Sans SC', sans-serif">OpenAI / OpenAI 兼容</text>
-<text x="424" y="314" fill="#555c6b" font-size="16" text-anchor="end" font-family="-apple-system, Segoe UI, 'Noto Sans SC', sans-serif">›</text>
-<rect x="76" y="346" width="368" height="62" rx="12" fill="#1a1d23" stroke="#262a32"/>
-<text x="94" y="372" fill="#e7ebf4" font-size="15" font-family="-apple-system, Segoe UI, 'Noto Sans SC', sans-serif">SiliconFlow 硅基流动</text>
-<text x="424" y="384" fill="#555c6b" font-size="16" text-anchor="end" font-family="-apple-system, Segoe UI, 'Noto Sans SC', sans-serif">›</text>
-<rect x="484" y="120" width="736" height="300" rx="16" fill="#16181d" stroke="#4f7fd6"/>
-<text x="510" y="156" fill="#eef2fb" font-size="19" font-family="Songti SC, Noto Serif SC, serif">火山引擎 Volcengine</text>
-<rect x="1080" y="137" width="112" height="26" rx="13" fill="#1b2a22" stroke="#2f5d40"/><text x="1136" y="155" fill="#7fc48f" font-size="12" text-anchor="middle" font-family="-apple-system, Segoe UI, sans-serif">已配置</text>
-<text x="510" y="196" fill="#8f96a6" font-size="12" font-family="-apple-system, Segoe UI, 'Noto Sans SC', sans-serif">API Key</text>
-<rect x="510" y="206" width="600" height="38" rx="10" fill="#1d2027" stroke="#2c313a"/>
-<text x="526" y="230" fill="#c9d1e0" font-size="13" font-family="-apple-system, Segoe UI, 'Noto Sans SC', sans-serif">已保存 sk-…3f2a · 留空则不修改</text>
-<text x="510" y="266" fill="#8f96a6" font-size="12" font-family="-apple-system, Segoe UI, 'Noto Sans SC', sans-serif">Base URL</text>
-<rect x="510" y="276" width="600" height="38" rx="10" fill="#1d2027" stroke="#2c313a"/>
-<text x="526" y="300" fill="#c9d1e0" font-size="13" font-family="-apple-system, Segoe UI, 'Noto Sans SC', sans-serif">https://ark.cn-beijing.volces.com/api/v3</text>
-<text x="510" y="336" fill="#8f96a6" font-size="12" font-family="-apple-system, Segoe UI, 'Noto Sans SC', sans-serif">资源 ID / model</text>
-<rect x="510" y="346" width="600" height="38" rx="10" fill="#1d2027" stroke="#2c313a"/>
-<text x="526" y="370" fill="#c9d1e0" font-size="13" font-family="-apple-system, Segoe UI, 'Noto Sans SC', sans-serif">volc.bigasr.auc_turbo</text>
-<text x="510" y="400" fill="#6f7688" font-size="12" font-family="-apple-system, Segoe UI, 'Noto Sans SC', sans-serif">也可用环境变量 VOLCENGINE_API_KEY（只读，保存值优先）</text>
-<a href="https://www.volcengine.com/docs/6561/1354869" target="_blank"><text x="1096" y="400" fill="#7ea6ee" font-size="12" text-anchor="end" font-family="-apple-system, Segoe UI, 'Noto Sans SC', sans-serif">接口文档</text></a>
-<rect x="510" y="352" width="136" height="34" rx="9" fill="#2563c9"/><text x="578" y="374" fill="#fff" font-size="13" text-anchor="middle" font-family="-apple-system, Segoe UI, 'Noto Sans SC', sans-serif">保存此服务</text>
-<text x="60" y="466" fill="#dfe4ee" font-size="19" font-family="Songti SC, Noto Serif SC, serif">本地识别模型</text>
-<text x="300" y="466" fill="#6f7688" font-size="13" font-family="-apple-system, Segoe UI, 'Noto Sans SC', sans-serif">下载后离线运行，音频不出本机</text>
-<rect x="60" y="482" width="400" height="236" rx="16" fill="#16181d" stroke="#282c34"/>
-<rect x="76" y="498" width="368" height="62" rx="12" fill="#182231" stroke="#4f7fd6"/>
-<text x="94" y="524" fill="#e7ebf4" font-size="15" font-family="-apple-system, Segoe UI, 'Noto Sans SC', sans-serif">SenseVoice</text>
-<text x="94" y="545" fill="#7fc48f" font-size="12" font-family="-apple-system, Segoe UI, 'Noto Sans SC', sans-serif">small int8 · 已就绪</text>
-<text x="424" y="536" fill="#8fb6ff" font-size="16" text-anchor="end" font-family="-apple-system, Segoe UI, 'Noto Sans SC', sans-serif">›</text>
-<rect x="76" y="568" width="368" height="62" rx="12" fill="#1a1d23" stroke="#262a32"/>
-<text x="94" y="594" fill="#e7ebf4" font-size="15" font-family="-apple-system, Segoe UI, 'Noto Sans SC', sans-serif">Qwen3-ASR</text>
-<text x="94" y="615" fill="#8f96a6" font-size="12" font-family="-apple-system, Segoe UI, 'Noto Sans SC', sans-serif">0.6B int8 · 未下载</text>
-<text x="424" y="606" fill="#555c6b" font-size="16" text-anchor="end" font-family="-apple-system, Segoe UI, 'Noto Sans SC', sans-serif">›</text>
-<rect x="76" y="638" width="368" height="62" rx="12" fill="#1a1d23" stroke="#262a32"/>
-<text x="94" y="664" fill="#e7ebf4" font-size="15" font-family="-apple-system, Segoe UI, 'Noto Sans SC', sans-serif">X-ASR</text>
-<text x="94" y="685" fill="#8f96a6" font-size="12" font-family="-apple-system, Segoe UI, 'Noto Sans SC', sans-serif">流式 480 ms · 未下载</text>
-<text x="424" y="676" fill="#555c6b" font-size="16" text-anchor="end" font-family="-apple-system, Segoe UI, 'Noto Sans SC', sans-serif">›</text>
-<rect x="484" y="482" width="736" height="236" rx="16" fill="#16181d" stroke="#4f7fd6"/>
-<text x="510" y="518" fill="#eef2fb" font-size="19" font-family="Songti SC, Noto Serif SC, serif">SenseVoice · small int8</text>
-<text x="510" y="548" fill="#8f96a6" font-size="12" font-family="-apple-system, Segoe UI, 'Noto Sans SC', sans-serif">约 239 MB · 预计磁盘 480 MB / 内存 1.2 GB</text>
-<rect x="510" y="566" width="360" height="38" rx="10" fill="#1d2027" stroke="#2c313a"/><text x="526" y="590" fill="#c9d1e0" font-size="13" font-family="-apple-system, Segoe UI, sans-serif">small int8 · 239 MB  ▾</text>
-<rect x="890" y="566" width="306" height="38" rx="10" fill="#1d2027" stroke="#2c313a"/><text x="906" y="590" fill="#c9d1e0" font-size="13" font-family="-apple-system, Segoe UI, sans-serif">Hugging Face  ▾</text>
-<rect x="510" y="622" width="686" height="8" rx="4" fill="#232830"/><rect x="510" y="622" width="686" height="8" rx="4" fill="#3d8f57"/>
-<text x="510" y="662" fill="#7fc48f" font-size="13" font-family="-apple-system, Segoe UI, 'Noto Sans SC', sans-serif">已就绪，可直接使用</text>
-<text x="1078" y="662" fill="#7ea6ee" font-size="13" text-anchor="end" font-family="-apple-system, Segoe UI, 'Noto Sans SC', sans-serif">删除并重新下载</text>
-<text x="60" y="770" fill="#dfe4ee" font-size="19" font-family="Songti SC, Noto Serif SC, serif">交互与快捷键</text>
-<rect x="60" y="786" width="1160" height="150" rx="16" fill="#16181d" stroke="#282c34"/>
-<text x="90" y="824" fill="#aab2c2" font-size="13" font-family="-apple-system, Segoe UI, 'Noto Sans SC', sans-serif">松手后  [插入草稿]  [直接发送]</text>
-<text x="90" y="858" fill="#aab2c2" font-size="13" font-family="-apple-system, Segoe UI, 'Noto Sans SC', sans-serif">实时显示识别文字（流式模型）  [开]</text>
-<text x="90" y="900" fill="#aab2c2" font-size="13" font-family="-apple-system, Segoe UI, 'Noto Sans SC', sans-serif">快捷键长按说话</text>
-<rect x="220" y="884" width="240" height="34" rx="9" fill="#182231" stroke="#4f7fd6"/><text x="340" y="906" fill="#cfe0ff" font-size="13" text-anchor="middle" font-family="-apple-system, Segoe UI, 'Noto Sans SC', sans-serif">Ctrl + Shift + Space</text>
-<rect x="474" y="884" width="96" height="34" rx="9" fill="#2563c9"/><text x="522" y="906" fill="#fff" font-size="13" text-anchor="middle" font-family="-apple-system, Segoe UI, 'Noto Sans SC', sans-serif">录制</text>
-<rect x="582" y="884" width="96" height="34" rx="9" fill="#23272f"/><text x="630" y="906" fill="#aab2c2" font-size="13" text-anchor="middle" font-family="-apple-system, Segoe UI, 'Noto Sans SC', sans-serif">清除</text>
-<text x="700" y="906" fill="#6f7688" font-size="12" font-family="-apple-system, Segoe UI, 'Noto Sans SC', sans-serif">点“录制”后按下组合键；Esc 取消</text>
-<text x="60" y="968" fill="#6f7688" font-size="12" font-family="-apple-system, Segoe UI, 'Noto Sans SC', sans-serif">只保存到本机 config.json（0600），界面永远只显示掩码。</text>
-<text x="60" y="988" fill="#6f7688" font-size="12" font-family="-apple-system, Segoe UI, 'Noto Sans SC', sans-serif">本地模型逐文件 sha256 校验；官方语音输入插件保持启用。</text>
+<text x="640" y="44" fill="#e8ecf6" font-size="23" text-anchor="middle" font-family="Songti SC, Noto Serif SC, serif">设置 · 先选模型，再看设置</text>
+<text x="640" y="70" fill="#6f7688" font-size="12" text-anchor="middle" font-family="-apple-system, Segoe UI, 'Noto Sans SC', sans-serif">顶部依赖状态与三个分区常驻；点一行，只在原位展开它的表单</text>
+
+<rect x="340" y="92" width="600" height="770" rx="20" fill="#16181d" stroke="#282c34"/>
+<circle cx="378" cy="127" r="4" fill="#6fae7d"/>
+<text x="392" y="132" fill="#eef2fb" font-size="13" font-weight="600" font-family="-apple-system, Segoe UI, 'Noto Sans SC', sans-serif">依赖状态</text>
+<text x="470" y="132" fill="#8f96a6" font-size="12" font-family="-apple-system, Segoe UI, 'Noto Sans SC', sans-serif">官方语音识别服务已连接，可以正常使用。</text>
+
+<rect x="370" y="156" width="540" height="56" rx="12" fill="#1a1d23" stroke="#262a32"/>
+<rect x="374" y="160" width="172" height="48" rx="9" fill="#1d2027" stroke="#4f7fd6"/>
+<circle cx="432" cy="184" r="6" fill="none" stroke="#8fb6ff" stroke-width="1.3"/>
+<path d="M426 184h12M432 178c2 2 3 3.8 3 6s-1 4-3 6c-2-2-3-3.8-3-6s1-4 3-6z" fill="none" stroke="#8fb6ff" stroke-width="1"/>
+<text x="448" y="189" fill="#eef2fb" font-size="12" font-weight="600" font-family="-apple-system, Segoe UI, 'Noto Sans SC', sans-serif">服务</text>
+<rect x="550" y="160" width="172" height="48" rx="9" fill="none"/>
+<rect x="568" y="178" width="12" height="12" rx="2" fill="none" stroke="#6f7688" stroke-width="1.2"/>
+<path d="M571 175v3M574 175v3M577 175v3M571 190v3M574 190v3M577 190v3M565 181h3M565 184h3M565 187h3M581 181h3M581 184h3M581 187h3" stroke="#6f7688" stroke-width="1"/>
+<text x="590" y="189" fill="#8f96a6" font-size="12" font-family="-apple-system, Segoe UI, 'Noto Sans SC', sans-serif">模型</text>
+<rect x="726" y="160" width="172" height="48" rx="9" fill="none"/>
+<path d="M744 180h12M744 184h12M744 188h12" stroke="#6f7688" stroke-width="1.2" stroke-linecap="round"/>
+<circle cx="748" cy="180" r="2" fill="#1a1d23" stroke="#6f7688" stroke-width="1.2"/>
+<circle cx="752" cy="184" r="2" fill="#1a1d23" stroke="#6f7688" stroke-width="1.2"/>
+<circle cx="747" cy="188" r="2" fill="#1a1d23" stroke="#6f7688" stroke-width="1.2"/>
+<text x="766" y="189" fill="#8f96a6" font-size="12" font-family="-apple-system, Segoe UI, 'Noto Sans SC', sans-serif">交互</text>
+
+<text x="370" y="250" fill="#eef2fb" font-size="13" font-weight="600" font-family="-apple-system, Segoe UI, 'Noto Sans SC', sans-serif">默认服务</text>
+<text x="370" y="274" fill="#8f96a6" font-size="12" font-family="-apple-system, Segoe UI, 'Noto Sans SC', sans-serif">识别服务</text>
+<rect x="370" y="282" width="258" height="40" rx="10" fill="#1d2027" stroke="#2c313a"/>
+<text x="386" y="307" fill="#e7ebf4" font-size="13" font-family="-apple-system, Segoe UI, 'Noto Sans SC', sans-serif">OpenAI 语音识别</text>
+<path d="M610 298l5 5 5-5" fill="none" stroke="#8f96a6" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="652" y="274" fill="#8f96a6" font-size="12" font-family="-apple-system, Segoe UI, 'Noto Sans SC', sans-serif">识别语言</text>
+<rect x="652" y="282" width="258" height="40" rx="10" fill="#1d2027" stroke="#2c313a"/>
+<text x="668" y="307" fill="#e7ebf4" font-size="13" font-family="-apple-system, Segoe UI, 'Noto Sans SC', sans-serif">中文</text>
+<path d="M892 298l5 5 5-5" fill="none" stroke="#8f96a6" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"/>
+
+<text x="370" y="352" fill="#eef2fb" font-size="13" font-weight="600" font-family="-apple-system, Segoe UI, 'Noto Sans SC', sans-serif">云端识别服务</text>
+<text x="370" y="370" fill="#8f96a6" font-size="12" font-family="-apple-system, Segoe UI, 'Noto Sans SC', sans-serif">API Key 只保存在本机配置文件；只有展开的服务才渲染表单。</text>
+
+<rect x="370" y="384" width="540" height="364" rx="12" fill="#16181d" stroke="#282c34"/>
+<rect x="370" y="384" width="540" height="54" rx="12" fill="#1d2027"/>
+<rect x="370" y="426" width="540" height="12" fill="#1d2027"/>
+<text x="386" y="410" fill="#eef2fb" font-size="14" font-weight="500" font-family="-apple-system, Segoe UI, 'Noto Sans SC', sans-serif">OpenAI 语音识别</text>
+<text x="386" y="428" fill="#6f7688" font-size="11.5" font-family="-apple-system, Segoe UI, 'Noto Sans SC', sans-serif">自动检测 · 中文 · 英语</text>
+<rect x="740" y="398" width="36" height="22" rx="11" fill="#1b2333" stroke="#2f4470"/>
+<text x="758" y="414" fill="#8fb6ff" font-size="11" text-anchor="middle" font-family="-apple-system, Segoe UI, 'Noto Sans SC', sans-serif">流式</text>
+<rect x="782" y="398" width="64" height="22" rx="11" fill="#1b2a22" stroke="#2f5d40"/>
+<text x="814" y="414" fill="#7fc48f" font-size="11" text-anchor="middle" font-family="-apple-system, Segoe UI, 'Noto Sans SC', sans-serif">已配置</text>
+<path d="M862 414l6-6 6 6" fill="none" stroke="#8f96a6" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"/>
+<line x1="370" y1="438" x2="910" y2="438" stroke="#282c34"/>
+
+<text x="388" y="466" fill="#8f96a6" font-size="12" font-family="-apple-system, Segoe UI, 'Noto Sans SC', sans-serif">API Key</text>
+<rect x="388" y="476" width="430" height="38" rx="10" fill="#1d2027" stroke="#2c313a"/>
+<text x="404" y="500" fill="#c9d1e0" font-size="13" font-family="-apple-system, Segoe UI, 'Noto Sans SC', sans-serif">已保存 sk-…1234，留空则不修改</text>
+<rect x="826" y="476" width="68" height="38" rx="10" fill="#23272f" stroke="#2c313a"/>
+<text x="860" y="500" fill="#aab2c2" font-size="12" text-anchor="middle" font-family="-apple-system, Segoe UI, 'Noto Sans SC', sans-serif">清除</text>
+<text x="388" y="540" fill="#8f96a6" font-size="12" font-family="-apple-system, Segoe UI, 'Noto Sans SC', sans-serif">Base URL</text>
+<rect x="388" y="550" width="506" height="38" rx="10" fill="#1d2027" stroke="#2c313a"/>
+<text x="404" y="574" fill="#c9d1e0" font-size="13" font-family="-apple-system, Segoe UI, 'Noto Sans SC', sans-serif">https://api.openai.com/v1</text>
+<text x="388" y="622" fill="#8fb6ff" font-size="12" font-family="-apple-system, Segoe UI, 'Noto Sans SC', sans-serif">接口文档</text>
+<rect x="772" y="602" width="122" height="36" rx="9" fill="#2563c9"/>
+<text x="833" y="625" fill="#ffffff" font-size="13" text-anchor="middle" font-family="-apple-system, Segoe UI, 'Noto Sans SC', sans-serif">保存此服务</text>
+
+<line x1="370" y1="638" x2="910" y2="638" stroke="#282c34"/>
+<text x="386" y="668" fill="#e7ebf4" font-size="14" font-family="-apple-system, Segoe UI, 'Noto Sans SC', sans-serif">火山引擎 Volcengine</text>
+<text x="386" y="686" fill="#6f7688" font-size="11.5" font-family="-apple-system, Segoe UI, 'Noto Sans SC', sans-serif">自动检测 · 中文 · 英语</text>
+<rect x="740" y="656" width="36" height="22" rx="11" fill="#1b2333" stroke="#2f4470"/>
+<text x="758" y="672" fill="#8fb6ff" font-size="11" text-anchor="middle" font-family="-apple-system, Segoe UI, 'Noto Sans SC', sans-serif">流式</text>
+<rect x="782" y="656" width="64" height="22" rx="11" fill="#1a1d23" stroke="#2c313a"/>
+<text x="814" y="672" fill="#8f96a6" font-size="11" text-anchor="middle" font-family="-apple-system, Segoe UI, 'Noto Sans SC', sans-serif">未配置</text>
+<path d="M862 665l6 6 6-6" fill="none" stroke="#8f96a6" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"/>
+
+<line x1="370" y1="700" x2="910" y2="700" stroke="#282c34"/>
+<text x="386" y="730" fill="#e7ebf4" font-size="14" font-family="-apple-system, Segoe UI, 'Noto Sans SC', sans-serif">阿里云百炼 DashScope</text>
+<text x="386" y="748" fill="#6f7688" font-size="11.5" font-family="-apple-system, Segoe UI, 'Noto Sans SC', sans-serif">自动检测 · 中文 · 英语</text>
+<rect x="740" y="716" width="36" height="22" rx="11" fill="#1b2333" stroke="#2f4470"/>
+<text x="758" y="732" fill="#8fb6ff" font-size="11" text-anchor="middle" font-family="-apple-system, Segoe UI, 'Noto Sans SC', sans-serif">流式</text>
+<rect x="782" y="716" width="64" height="22" rx="11" fill="#1a1d23" stroke="#2c313a"/>
+<text x="814" y="732" fill="#8f96a6" font-size="11" text-anchor="middle" font-family="-apple-system, Segoe UI, 'Noto Sans SC', sans-serif">未配置</text>
+<path d="M862 727l6 6 6-6" fill="none" stroke="#8f96a6" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"/>
+
+<rect x="370" y="766" width="540" height="52" rx="12" fill="#1a1d23" stroke="#262a32"/>
+<text x="386" y="797" fill="#eef2fb" font-size="13" font-weight="600" font-family="-apple-system, Segoe UI, 'Noto Sans SC', sans-serif">说明</text>
+<path d="M868 791l6 6 6-6" fill="none" stroke="#8f96a6" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"/>
+
+<text x="640" y="920" fill="#8f96a6" font-size="12" text-anchor="middle" font-family="-apple-system, Segoe UI, 'Noto Sans SC', sans-serif">三个等宽分区常驻在 sticky 顶部；服务与模型采用内嵌列表 + 原位展开的表单。</text>
+<text x="640" y="944" fill="#6f7688" font-size="12" text-anchor="middle" font-family="-apple-system, Segoe UI, 'Noto Sans SC', sans-serif">移动端 16px 输入框避免 iOS 缩放，≥560px 容器查询再切双列；只用 --dsw-* 主题变量。</text>
+<text x="640" y="968" fill="#6f7688" font-size="12" text-anchor="middle" font-family="-apple-system, Segoe UI, 'Noto Sans SC', sans-serif">44×26 开关、可见焦点环，并尊重 prefers-reduced-motion。</text>
 </svg>

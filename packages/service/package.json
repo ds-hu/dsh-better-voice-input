@@ -1,6 +1,6 @@
 {
   "name": "@ds-hu/dsh-bvi-service",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "description": "Speech service and settings for dsh-better-voice-input: the provider config store, the same-origin API (catalog, selection, preparation, transcription, preferences) and the bundle's own configuration page.",
   "type": "module",
   "main": "lib/index.js",
@@ -13,7 +13,7 @@
   },
   "icon": "./icon.svg",
   "dependencies": {
-    "@ds-hu/dsh-bvi-core": "0.2.0"
+    "@ds-hu/dsh-bvi-core": "0.3.0"
   },
   "peerDependencies": {
     "@deepseek-ai/cordis": "^4.0.2"

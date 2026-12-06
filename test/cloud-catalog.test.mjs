@@ -166,6 +166,31 @@ test('OpenAI doubles as the keyless OpenAI-compatible self-hosted entry', () => 
   assert.equal(CLOUD_CATALOG.length, 14)
 })
 
+test('exactly the six reference-backed vendors declare realtime streaming', () => {
+  const streaming = CLOUD_CATALOG.filter((record) => record.streaming === true).map((record) => record.vendor).sort()
+  assert.deepEqual(streaming, ['dashscope', 'elevenlabs', 'openai', 'soniox', 'tencent', 'volc'].sort())
+  for (const record of CLOUD_CATALOG) {
+    if (record.streaming !== true) {
+      assert.notEqual(record.streaming, false, `${record.vendor}: absence, not false, is the batch-only marker`)
+      continue
+    }
+    // A streaming vendor version-pins its realtime model/resource through a form field so the
+    // settings page can show (and the user can override) what the live channel will use.
+    assert.ok(
+      record.fields.some((field) => field.key === 'streamModel' || field.key === 'streamResourceId' || field.key === 'engineType'),
+      `${record.vendor} must expose its streaming model/resource`,
+    )
+  }
+  // The joined descriptors carry the protocol module only for streaming vendors.
+  for (const descriptor of CLOUD_DESCRIPTORS) {
+    if (descriptor.streaming === true) {
+      assert.equal(typeof descriptor.streamingAdapter?.createStreamSession, 'function', descriptor.id)
+    } else {
+      assert.equal(descriptor.streamingAdapter, undefined, descriptor.id)
+    }
+  }
+})
+
 test('languages follow each vendor’s real capabilities, not a universal list', () => {
   for (const record of CLOUD_CATALOG) {
     for (const language of REQUIRED_LANGUAGES) {
@@ -262,6 +287,12 @@ test('the cloud row registers every provider through ctx.effect and cleans up', 
   const disposers = effects.map((effect) => effect.execute())
   assert.equal(disposers.length, CLOUD_DESCRIPTORS.length)
   assert.deepEqual(registrations.map((provider) => provider.info.id), CLOUD_DESCRIPTORS.map((descriptor) => descriptor.id))
+  // The realtime extension is attached only where the catalog advertises streaming, so the
+  // service never offers /stream/start for a batch-only vendor.
+  assert.deepEqual(
+    registrations.filter((provider) => provider.bviStreaming !== undefined).map((provider) => provider.info.id).sort(),
+    CLOUD_DESCRIPTORS.filter((descriptor) => descriptor.streaming === true).map((descriptor) => descriptor.id).sort(),
+  )
   assert.deepEqual(effects.map((effect) => effect.label), CLOUD_DESCRIPTORS.map((descriptor) => `bvi-cloud: ${descriptor.id}`))
   assert.equal(logs.length, CLOUD_DESCRIPTORS.length)
 

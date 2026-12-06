@@ -25,6 +25,24 @@ import * as stepaudio from './adapters/stepaudio.js'
 import * as tencent from './adapters/tencent.js'
 import * as volc from './adapters/volc.js'
 import * as zhipu from './adapters/zhipu.js'
+import * as dashscopeStream from './streaming/dashscope.js'
+import * as elevenlabsStream from './streaming/elevenlabs.js'
+import * as openaiStream from './streaming/openai.js'
+import * as sonioxStream from './streaming/soniox.js'
+import * as tencentStream from './streaming/tencent.js'
+import * as volcStream from './streaming/volc.js'
+
+/** Catalog `vendor` id -> realtime protocol module for the six vendors with a live websocket. */
+const STREAMING_ADAPTERS = new Map(
+  Object.entries({
+    elevenlabs: elevenlabsStream,
+    soniox: sonioxStream,
+    dashscope: dashscopeStream,
+    openai: openaiStream,
+    volc: volcStream,
+    tencent: tencentStream,
+  }),
+)
 
 /** Catalog `vendor` id -> adapter module; keys must match `CLOUD_CATALOG[*].vendor`. */
 const ADAPTERS = new Map(
@@ -52,6 +70,8 @@ const ADAPTERS = new Map(
  * @returns {Array<Record<string, any>>} runtime descriptors consumed by `createCloudProvider`:
  *   the metadata record plus `buildRequest` + `parseResponse` (13 single-request vendors) or
  *   `execute` (Soniox, whose upload/create/poll/transcript sequence spans several requests).
+ *   Records with `streaming: true` also carry `streamingAdapter`, the vendor's realtime websocket
+ *   protocol module consumed by `createCloudStreaming`.
  * @throws {Error} when a catalog vendor has no adapter, or an adapter is incomplete.
  */
 export function createCloudDescriptors() {
@@ -60,6 +80,13 @@ export function createCloudDescriptors() {
     if (adapter === undefined) throw new Error(`@ds-hu/dsh-bvi-cloud: no adapter registered for vendor "${record.vendor}"`)
     /** @type {Record<string, any>} */
     const descriptor = { ...record }
+    if (record.streaming === true) {
+      const streamModule = STREAMING_ADAPTERS.get(record.vendor)
+      if (streamModule === undefined || typeof streamModule.createStreamSession !== 'function') {
+        throw new Error(`@ds-hu/dsh-bvi-cloud: vendor "${record.vendor}" declares streaming but has no streaming adapter`)
+      }
+      descriptor.streamingAdapter = streamModule
+    }
     if (typeof adapter.execute === 'function') {
       descriptor.execute = adapter.execute
     } else {

@@ -1,4 +1,4 @@
-# Module contracts (v0.2)
+# Module contracts (v0.3)
 
 Implementation contract between the five packages. Names are exact: the same identifiers are
 imported across packages and asserted by tests. Plain ESM, JSDoc only.
@@ -255,7 +255,7 @@ Success is HTTP 2xx with `{ ok: true, ... }`; failure is a non-2xx with
   "providers": [{ "id": "bvi-cloud-openai", "name": "…", "location": "cloud",
                   "languages": ["auto", "zh"],
                   "preparation": { "phase": "ready" },
-                  "streaming": false }],
+                  "streaming": true }],
   "selection": { "providerId": "bvi-cloud-openai", "language": "zh" },
   "config": { "bvi-cloud-openai": { "configured": true,
               "fields": { "apiKey": "sk-…4f2a", "baseURL": "…" } } },
@@ -318,7 +318,7 @@ view shows the configured cloud/local counts.
 `POST /api/better-voice-input/transcribe?language=…`). Gesture, overlay and audio rules:
 `docs/ARCHITECTURE.md` §4.
 
-## Streaming extension (v0.2, our providers only)
+## Streaming extension (v0.3, our providers only)
 
 The official speech seam has no streaming API, so live transcripts use a **service-owned relay**
 plus an optional extension object on our own registered providers. Nothing official is modified.
@@ -341,9 +341,13 @@ provider.bviStreaming = {
 
 - Records omit `streaming` (or keep `false`) unless the family has a native incremental
   recognizer; absence means `false`. Only a provider whose catalog record declares
-  `streaming: true` may implement the extension; the service
-  marks those entries in `/state` (`providers[].streaming`) and refuses `/stream/start` for any
-  other provider (`streaming-unavailable`, HTTP 409).
+  `streaming: true` may implement the extension; the service marks those entries in `/state`
+  (`providers[].streaming`) and refuses `/stream/start` for any other provider
+  (`streaming-unavailable`, HTTP 409).
+- v0.3 declares `streaming: true` for seven families: local X-ASR (sherpa `OnlineRecognizer`
+  in the worker, §"Worker private protocol") and six cloud vendors with real websocket
+  transports (ElevenLabs, Soniox, DashScope, OpenAI Realtime, Volcengine, Tencent, table
+  below). The other eight cloud vendors and six local families stay batch-only.
 - The service obtains the provider object with `ctx.speechToText.resolve({ audio: new
   Uint8Array(0), language, providerId })` and checks `provider.bviStreaming` at request time.
   The pinned provider lifetime is the session lifetime; `/stream/finish|cancel` release it.
@@ -352,6 +356,49 @@ provider.bviStreaming = {
   the worker stream.
 - `bviStreaming` is the only non-official property we add to a provider object; official
   consumers ignore it.
+
+#### Cloud realtime implementation (`packages/cloud/lib/streaming/`)
+
+The cloud row attaches `provider.bviStreaming = createCloudStreaming(descriptor, { readConfig,
+env })` only when the joined descriptor has `streaming: true`; `packages/cloud/lib/catalog.js`
+gives that descriptor a `streamingAdapter` (the vendor protocol module) and refuses to start if a
+streaming record lacks one. The lifecycle lives in
+`session.js`, the only `ws` import lives in `socket.js`, and each vendor file is a pure frame
+codec:
+
+```js
+// packages/cloud/lib/streaming/<vendor>.js
+export function createStreamSession({ settings, language, sampleRate, emit }) {
+  return {
+    url() …,                      // -> ws(s) URL; may read settings/credentials
+    headers() …,                  // -> header-based auth only
+    open() { emit.send(JSON.stringify(initialFrame)) },
+    push(pcm) { emit.send(pcm) }, // PCM16LE mono 16 kHz, raw or base64 per vendor
+    finish() { emit.send(commitFrame) },
+    message(data) { … emit.partial(text) / emit.final(text) / emit.fail(error) },
+    close?() { … assemble a final from buffered state on server close },
+  }
+}
+```
+
+- `emit.send(data: string | Uint8Array)` is installed before the protocol is constructed (lazy
+  socket closure); it throws `ProviderError('network')` before the upgrade or after teardown.
+- The shared session resolves credentials with `resolveProviderSettings` (same
+  `missing-credential` error as batch, before any socket), validates the language against the
+  catalog list, applies a 10 s HTTP-upgrade timeout, keeps a single terminal state and enforces
+  a 15 s finish deadline; a timed-out/closed/failed live take rejects, and the input component
+  falls back to `/transcribe` with the same recording, so live mode never loses a take.
+- Vendor failures map onto the existing `ProviderError` codes (`http` with `status`, `timeout`,
+  `network`, `parse`, `unsupported`) so `/stream/*` and `/transcribe` report the same shapes.
+
+| vendor | realtime endpoint | auth | realtime model field (default) | client frames | final signal |
+| --- | --- | --- | --- | --- | --- |
+| `elevenlabs` | `wss://…/v1/speech-to-text/realtime` | `xi-api-key` | `streamModel` (`scribe_v3_live`) | JSON `input_audio_chunk` with base64 PCM; commit chunk on finish | `committed_transcript` |
+| `soniox` | `wss://…/transcribe-websocket` | `Authorization: Bearer` | `streamModel` (`stt-rt-v6`) | config JSON, then binary PCM; `{type:'finalize'}` + empty frame on finish | token stream `finished: true` |
+| `dashscope` | `wss://…/api-ws/v1/realtime` | Bearer + `OpenAI-Beta: realtime=v1` | `streamModel` (`qwen3-asr-flash-realtime`) | `session.update`, base64 appends, `session.finish` | `.text` previews; final on `session.finished` (accumulated `.completed`) |
+| `openai` | `wss://…/v1/realtime?intent=transcription` | Bearer (blank key = none) | `streamModel` (`gpt-4o-mini-transcribe`) | `session.update`, base64 appends, `input_audio_buffer.commit` | transcription `.completed` |
+| `volc` | `wss://…/api/v3/sauc/bigmodel_async` | `X-Api-Key` or `X-Api-App-Key`+`X-Api-Access-Key` | `streamResourceId` (`volc.seedasr.sauc.duration`) | gzip binary protocol: full client request, audio frames, last frame | server frame with `flags & 3 === 3`, `result.text` |
+| `tencent` | `wss://…/asr/v2/{appid}?{signed query}` | HMAC-SHA1 signed URL | `engineType` (`16k_zh`) | binary PCM, then `{"type":"end"}` | `final: 1` / `result.slice_type` |
 
 ### Worker private protocol (`packages/local`, X-ASR only)
 
@@ -395,14 +442,25 @@ cancelStream` and measures `inferenceSeconds` on the parent side.
   `cubic-bezier(.2,.8,.2,1)`, opacity/scale), then the real insertion happens. `prefers-reduced-
   motion` skips the animation.
 
-### Settings page layout (v0.2)
+### Settings page layout (v0.3)
 
-Cloud and local sections are **master-detail**: a compact list of providers/models (name,
-configured/install badge, chevron) and only the selected entry renders its detail card (fields,
-env hint, docs, save; variant, estimate, download/cancel/progress). Selecting a row is local
-component state; the first selection defaults to the current `selection.providerId` (cloud) and
-the first installed local model (local); an empty catalog shows a hint instead of a card. The
-summary view stays a flat two-line overview. No API change is needed for this layout.
+The page is **container-width responsive, mobile-first**: one column, `container-type: inline-size`
+on the root, and a single `@container (min-width: 560px)` refinement — never `@media` for the form
+layout, because the host Plugins panel can be narrow inside a wide desktop viewport. Three
+segmented tabs (服务 / 模型 / 交互) sit under a slim dependency status row; all three panels stay
+mounted and are hidden with the `hidden` attribute so state survives tab switches and assistive
+technology sees stable ids (`role="tablist"`, `aria-selected`, `aria-controls`, ArrowLeft/Right).
+
+Cloud and local lists are **master-detail accordion rows** inside one inset hairline group: a
+full-width row (name, secondary meta, streaming/configured chips, rotating chevron) and only the
+selected entry expands its form in place (fields, env hint, docs, save; variant, estimate,
+download/cancel/progress). Selecting a row is local component state; the first selection defaults
+to the current `selection.providerId` (cloud) and the first installed local model (local); an empty
+catalog shows a hint instead of a row. Touch targets are ≥ 40 px, inputs use 16 px text on mobile
+to prevent iOS zoom, secret fields get an inline clear action, and the shortcut recorder renders as
+a single `<kbd>` label. Motion is limited to short transitions and disabled by
+`prefers-reduced-motion`. The summary view stays a flat two-line overview. No API change is needed
+for this layout.
 
 ### OpenAI-compatible endpoints and optional credentials
 
@@ -430,6 +488,11 @@ Every module is testable without native dependencies and without a host process:
 - service host: `apply(ctx, { dataRoot })` with a fake Cordis context whose
   `connection.fetch.register` records the routes; the tests drive the handlers with Fetch
   `Request`/`Response` objects (`test/service-host.test.mjs`).
+- cloud realtime codecs: pure protocol modules instantiated with a captured `emit`
+  (`test/support/cloud-stream-harness.mjs`), fake server frames, and no socket; the shared
+  session lifecycle is driven with a fake transport that records `openSocket` options and lets a
+  test push server frames; the `ws` seam itself is exercised against loopback servers
+  (`test/cloud-stream-socket.test.mjs`), so no vendor account or external network is involved.
 - browser entries: `test/client-harness.mjs` evaluates the classic script in a `vm` context,
   captures `window.__ModuleLoader__.load({ id, factory })`, calls `factory(require)` with a
   minimal React hook runtime, a fake document, fake timers and a fetch stub, and exposes the

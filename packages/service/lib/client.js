@@ -65,13 +65,16 @@ window.__ModuleLoader__.load({
       summaryState: '云端服务 {configured}/{cloud} 已配置，本地模型 {local} 个',
       loading: '正在读取服务状态…',
       retry: '重试',
-      save: '保存',
       saving: '保存中…',
       saved: '已保存',
       clear: '清除',
-      cancel: '取消',
       errorLoad: '无法读取服务状态：{message}',
       errorAction: '操作失败：{message}',
+
+      'tabs.label': '设置分区',
+      'tabs.services': '服务',
+      'tabs.models': '模型',
+      'tabs.interaction': '交互',
 
       'dependency.title': '依赖状态',
       'dependency.ready': '官方语音识别服务已连接，可以正常使用。',
@@ -103,12 +106,9 @@ window.__ModuleLoader__.load({
       'cloud.envHint': '也可通过环境变量 {names} 提供（只读；此处保存的值优先）。',
       'cloud.docs': '接口文档',
       'cloud.useDefault': '使用默认值（{value}）',
-      'cloud.required': '必填',
       'cloud.leaveBlank': '留空则使用默认值',
       'cloud.save': '保存此服务',
       'cloud.saved': '服务设置已保存',
-      'cloud.selectHint': '从上面的列表选择一个服务进行配置。',
-      'cloud.listHint': '选择服务后在下方配置；只有选中的服务会展开。',
       'cloud.optional': '可选',
       'cloud.optionalPlaceholder': '可选，留空即可',
       'cloud.streaming': '流式',
@@ -135,8 +135,6 @@ window.__ModuleLoader__.load({
       'local.variantHint': '切换变体后需要重新准备模型。',
       'local.disabled': '官方语音识别服务未启用，本地模型暂不可用。',
       'local.noProvider': '本地模型组件未启用，无法执行准备。',
-      'local.selectHint': '从上面的列表选择一个模型进行下载或切换。',
-      'local.listHint': '选择模型后在下方查看变体、下载与进度；只有选中的模型会展开。',
       'local.streaming': '流式',
       'local.installed': '已安装',
 
@@ -154,6 +152,7 @@ window.__ModuleLoader__.load({
       'preferences.save': '保存偏好',
       'preferences.saved': '偏好已保存',
       'preferences.current': '{value} 毫秒',
+      'preferences.currentPx': '{value} px',
       'preferences.streaming': '实时显示识别文字',
       'preferences.streamingHint': '录音时在浮层实时显示累积的识别结果；所选服务不支持流式时仍使用整段识别。',
       'preferences.streamingUnsupported': '当前默认服务未声明流式能力，开启后仍会退回整段识别。',
@@ -186,13 +185,16 @@ window.__ModuleLoader__.load({
       summaryState: 'Cloud services {configured}/{cloud} configured, {local} local model(s)',
       loading: 'Loading service state…',
       retry: 'Retry',
-      save: 'Save',
       saving: 'Saving…',
       saved: 'Saved',
       clear: 'Clear',
-      cancel: 'Cancel',
       errorLoad: 'Could not read the service state: {message}',
       errorAction: 'Action failed: {message}',
+
+      'tabs.label': 'Settings sections',
+      'tabs.services': 'Services',
+      'tabs.models': 'Models',
+      'tabs.interaction': 'Interaction',
 
       'dependency.title': 'Dependency',
       'dependency.ready': 'The official speech-to-text service is connected.',
@@ -224,12 +226,9 @@ window.__ModuleLoader__.load({
       'cloud.envHint': 'Can also be provided by {names} (read-only; saved values win).',
       'cloud.docs': 'API docs',
       'cloud.useDefault': 'Use the default ({value})',
-      'cloud.required': 'Required',
       'cloud.leaveBlank': 'Leave blank to use the default',
       'cloud.save': 'Save this service',
       'cloud.saved': 'Service settings saved',
-      'cloud.selectHint': 'Pick a service above to configure it.',
-      'cloud.listHint': 'Pick a service, then configure it below; only the selected one expands.',
       'cloud.optional': 'Optional',
       'cloud.optionalPlaceholder': 'Optional; leave blank',
       'cloud.streaming': 'Live',
@@ -256,8 +255,6 @@ window.__ModuleLoader__.load({
       'local.variantHint': 'Switching variants requires preparing the model again.',
       'local.disabled': 'The official speech-to-text service is disabled, so local models are unavailable.',
       'local.noProvider': 'The local component is not enabled, so preparation cannot run.',
-      'local.selectHint': 'Pick a model above to download it or switch variants.',
-      'local.listHint': 'Pick a model, then review variants, download and progress below; only the selected one expands.',
       'local.streaming': 'Live',
       'local.installed': 'Installed',
 
@@ -275,6 +272,7 @@ window.__ModuleLoader__.load({
       'preferences.save': 'Save preferences',
       'preferences.saved': 'Preferences saved',
       'preferences.current': '{value} ms',
+      'preferences.currentPx': '{value} px',
       'preferences.streaming': 'Show live recognition text',
       'preferences.streamingHint': 'While recording, show the cumulative transcript in the overlay; services without streaming still use whole-recording recognition.',
       'preferences.streamingUnsupported': 'The selected service does not declare live streaming, so whole-recording recognition is used.',
@@ -607,63 +605,149 @@ window.__ModuleLoader__.load({
     /* ================================================================ */
 
     const CSS_TEXT = [
-      '.bvi-root{display:flex;flex-direction:column;gap:12px;color:var(--dsw-alias-label-primary);font-family:var(--dsw-font-family);font-size:13px;line-height:1.5}',
-      '.bvi-section-title{margin:0;font-size:14px;font-weight:600;color:var(--dsw-alias-label-primary)}',
-      '.bvi-card{display:flex;flex-direction:column;gap:10px;padding:14px 16px;border:1px solid var(--dsw-alias-border-l2);border-radius:var(--dsw-radius-md);background:var(--dsw-alias-card-fill)}',
-      '.bvi-card--flat{background:transparent}',
-      '.bvi-card__title{margin:0;font-size:13px;font-weight:600}',
-      '.bvi-row{display:flex;align-items:flex-start;gap:10px}',
-      '.bvi-row--between{justify-content:space-between;align-items:center}',
-      '.bvi-grow{flex:1 1 auto;min-width:0}',
-      '.bvi-hint{margin:0;color:var(--dsw-alias-label-secondary);font-size:12px}',
-      '.bvi-dot{width:8px;height:8px;border-radius:50%;margin-top:6px;flex:0 0 auto}',
+      // Layout: mobile-first single column; the host Plugins panel is often narrow inside a wide
+      // desktop viewport, so the form layout switches on container width (not @media).
+      '.bvi-root{container-type:inline-size;color:var(--dsw-alias-label-primary);font-family:var(--dsw-font-family);font-size:13px;line-height:1.5}',
+      '.bvi-content{display:flex;flex-direction:column;gap:16px;width:100%;max-width:560px;margin:0 auto;box-sizing:border-box}',
+      '.bvi-hint{margin:0;color:var(--dsw-alias-label-secondary);font-size:12px;line-height:1.55}',
+      '.bvi-break{word-break:break-all}',
+      '.bvi-error{margin:0;color:var(--dsw-alias-state-error-primary);font-size:12px}',
+
+      // Dependency: a slim status row when ready, a bordered callout when missing.
+      '.bvi-dependency{display:flex;flex-direction:column;gap:8px;min-width:0}',
+      '.bvi-callout{display:flex;flex-direction:column;gap:10px;padding:12px 14px;border:1px solid var(--dsw-alias-border-l2);border-radius:12px;background:var(--dsw-alias-card-fill)}',
+      '.bvi-status{display:flex;align-items:flex-start;gap:8px;min-width:0}',
+      '.bvi-dot{flex:0 0 auto;width:8px;height:8px;border-radius:50%;margin-top:6px}',
       '.bvi-dot--ok{background:var(--dsw-alias-state-success-primary)}',
       '.bvi-dot--bad{background:var(--dsw-alias-state-error-primary)}',
-      '.bvi-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:10px}',
-      '.bvi-field{display:flex;flex-direction:column;gap:4px;min-width:0}',
+      '.bvi-status__text{display:flex;flex-wrap:wrap;gap:2px 8px;min-width:0}',
+      '.bvi-status__title{font-size:13px;font-weight:600;color:var(--dsw-alias-label-primary)}',
+      '.bvi-status__sentence{font-size:12px;color:var(--dsw-alias-label-secondary)}',
+      '.bvi-callout__actions{display:flex}',
+      '.bvi-callout__actions .bvi-button{width:100%}',
+
+      // Tabs: three equal segments, sticky, the active one raised with a hairline.
+      '.bvi-tabbar{position:sticky;top:0;z-index:2;padding:4px 0;background:var(--dsw-alias-bg-layer-1)}',
+      '.bvi-tabbar__inner{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:4px;padding:4px;border:1px solid var(--dsw-alias-border-l1);border-radius:12px;background:var(--dsw-alias-bg-layer-2)}',
+      '.bvi-tab{display:flex;align-items:center;justify-content:center;gap:6px;min-height:40px;padding:0 6px;border:0;border-radius:9px;background:transparent;color:var(--dsw-alias-label-secondary);font:inherit;font-size:12px;font-weight:500;cursor:pointer;transition:background-color 160ms ease,color 160ms ease}',
+      '.bvi-tab:hover{color:var(--dsw-alias-label-primary)}',
+      '.bvi-tab[aria-selected="true"]{background:var(--dsw-alias-card-fill);color:var(--dsw-alias-label-primary);box-shadow:inset 0 0 0 1px var(--dsw-alias-border-l2),var(--dsw-shadow-lv1)}',
+      '.bvi-tab__icon{flex:0 0 auto}',
+      '.bvi-tab__label{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}',
+      '.bvi-panels{display:block;min-width:0}',
+      '.bvi-panel{display:flex;flex-direction:column;gap:18px;min-width:0}',
+      '.bvi-panel[hidden]{display:none}',
+
+      // Section group: heading + hint above one inset surface.
+      '.bvi-group{display:flex;flex-direction:column;gap:10px;min-width:0}',
+      '.bvi-group__head{display:flex;flex-direction:column;gap:4px;min-width:0}',
+      '.bvi-group__title{margin:0;font-size:13px;font-weight:600;letter-spacing:.01em;color:var(--dsw-alias-label-primary)}',
+      '.bvi-fields{display:grid;grid-template-columns:1fr;gap:12px;min-width:0}',
+      '.bvi-fields--2{grid-template-columns:1fr}',
+
+      // Accordion rows: the master-detail list (bvi-md-list) draws as one inset group surface.
+      '.bvi-md-list{margin:0;padding:0;list-style:none}',
+      '.bvi-rows{display:flex;flex-direction:column;margin:0;padding:0;list-style:none;border:1px solid var(--dsw-alias-border-l2);border-radius:12px;background:var(--dsw-alias-bg-layer-1);overflow:hidden}',
+      '.bvi-row-item{display:flex;flex-direction:column;min-width:0}',
+      '.bvi-row-item + .bvi-row-item{border-top:1px solid var(--dsw-alias-border-l1)}',
+      '.bvi-row{display:flex;align-items:center;gap:10px;width:100%;min-height:54px;box-sizing:border-box;padding:10px 12px;border:0;background:transparent;color:inherit;font:inherit;text-align:left;cursor:pointer;transition:background-color 160ms ease}',
+      '.bvi-row:hover{background:var(--dsw-alias-interactive-bg-hover)}',
+      '.bvi-row[aria-expanded="true"]{background:var(--dsw-alias-card-fill)}',
+      '.bvi-row__body{display:flex;flex-direction:column;gap:2px;flex:1 1 auto;min-width:0}',
+      '.bvi-row__name{font-size:14px;font-weight:500;color:var(--dsw-alias-label-primary);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}',
+      '.bvi-row__meta{font-size:11.5px;color:var(--dsw-alias-label-tertiary);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}',
+      '.bvi-row__side{display:flex;align-items:center;gap:6px;flex:0 0 auto}',
+      '.bvi-chip{display:inline-block;max-width:140px;box-sizing:border-box;padding:1px 7px;border:1px solid transparent;border-radius:999px;font-size:11px;line-height:1.6;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;vertical-align:middle}',
+      '.bvi-chip--ok{background:var(--dsw-alias-state-success-tertiary);color:var(--dsw-alias-state-success-primary)}',
+      '.bvi-chip--brand{background:var(--dsw-alias-state-business-tertiary);color:var(--dsw-alias-state-business-primary)}',
+      '.bvi-chip--muted{background:var(--dsw-alias-bg-layer-2);color:var(--dsw-alias-label-secondary);border-color:var(--dsw-alias-border-l1)}',
+      '.bvi-chip--error{background:var(--dsw-alias-bg-layer-2);color:var(--dsw-alias-state-error-primary);border-color:var(--dsw-alias-state-error-secondary)}',
+      '.bvi-chevron{flex:0 0 auto;width:16px;height:16px;color:var(--dsw-alias-label-tertiary);transition:transform 180ms ease}',
+      '.bvi-row[aria-expanded="true"] .bvi-chevron{transform:rotate(180deg)}',
+      '.bvi-detail{display:flex;flex-direction:column;gap:12px;padding:12px 12px 14px;border-top:1px solid var(--dsw-alias-border-l1);background:var(--dsw-alias-card-fill)}',
+
+      // Forms: stacked fields, 42px controls, 10px corners; the container query relaxes them.
+      '.bvi-field{display:flex;flex-direction:column;gap:6px;min-width:0}',
+      '.bvi-field__head{display:flex;align-items:baseline;justify-content:space-between;gap:8px}',
       '.bvi-field__label{font-size:12px;color:var(--dsw-alias-label-secondary)}',
-      '.bvi-input,.bvi-select{width:100%;box-sizing:border-box;padding:6px 8px;border:1px solid var(--dsw-alias-border-l2);border-radius:var(--dsw-radius-sm);background:var(--dsw-alias-bg-layer-1);color:var(--dsw-alias-label-primary);font:inherit}',
-      '.bvi-input:focus,.bvi-select:focus{outline:none;border-color:var(--dsw-alias-brand-primary)}',
-      '.bvi-input-row{display:flex;gap:6px;align-items:center}',
-      '.bvi-button{display:inline-flex;align-items:center;gap:6px;padding:5px 12px;border:1px solid transparent;border-radius:var(--dsw-radius-sm);background:var(--dsw-alias-button-primary-fill);color:var(--dsw-alias-label-primary);font:inherit;cursor:pointer}',
-      '.bvi-button:hover{background:var(--dsw-alias-interactive-bg-hover)}',
+      '.bvi-field__note{flex:0 0 auto;font-size:11px;color:var(--dsw-alias-label-tertiary)}',
+      '.bvi-field__control{display:flex;align-items:center;gap:8px;min-width:0}',
+      '.bvi-field__control > .bvi-input,.bvi-field__control > .bvi-select{flex:1 1 auto;min-width:0}',
+      '.bvi-input,.bvi-select{width:100%;box-sizing:border-box;min-height:42px;padding:9px 11px;border:1px solid var(--dsw-alias-border-l2);border-radius:10px;background:var(--dsw-alias-bg-layer-2);color:var(--dsw-alias-label-primary);font:inherit;font-size:16px;line-height:1.3}',
+      '.bvi-input::placeholder{color:var(--dsw-alias-label-tertiary)}',
+      '.bvi-button{display:inline-flex;align-items:center;justify-content:center;gap:6px;box-sizing:border-box;min-height:40px;padding:0 14px;border:1px solid transparent;border-radius:10px;background:var(--dsw-alias-button-primary-fill);color:var(--dsw-alias-label-primary-inverted);font:inherit;font-size:13px;font-weight:500;line-height:1.2;text-align:center;cursor:pointer;transition:background-color 160ms ease,opacity 160ms ease}',
+      '.bvi-button:hover:not(:disabled){background:var(--dsw-alias-button-primary-hover)}',
       '.bvi-button:disabled{opacity:.5;cursor:default}',
-      '.bvi-button--ghost{background:transparent;border-color:var(--dsw-alias-border-l2)}',
-      '.bvi-badge{display:inline-flex;align-items:center;padding:1px 8px;border-radius:var(--dsw-radius-xs);font-size:11px;border:1px solid var(--dsw-alias-border-l2);color:var(--dsw-alias-label-secondary)}',
-      '.bvi-badge--ok{color:var(--dsw-alias-state-success-primary);border-color:var(--dsw-alias-state-success-primary)}',
-      '.bvi-label-row{display:flex;align-items:center;gap:8px;font-weight:600}',
-      '.bvi-required{color:var(--dsw-alias-state-error-primary);font-size:11px;font-weight:400}',
+      '.bvi-button--ghost{background:transparent;border-color:var(--dsw-alias-border-l2);color:var(--dsw-alias-label-primary)}',
+      '.bvi-button--ghost:hover:not(:disabled){background:var(--dsw-alias-interactive-bg-hover)}',
+      '.bvi-button--compact{min-height:42px;padding:0 10px;font-size:12px}',
+      '.bvi-link{color:var(--dsw-alias-link);font-size:12px;text-decoration:none}',
+      '.bvi-link:hover{text-decoration:underline}',
+      '.bvi-form__actions{display:flex;flex-direction:column;gap:8px}',
+      '.bvi-form__actions .bvi-button{width:100%}',
+      '.bvi-form__actions .bvi-link{padding:4px 0;text-align:center}',
+
+      // Preference rows sit on the same inset surface as the list groups.
+      '.bvi-sheet{display:flex;flex-direction:column;border:1px solid var(--dsw-alias-border-l2);border-radius:12px;background:var(--dsw-alias-bg-layer-1);overflow:hidden}',
+      '.bvi-sheet__row{display:flex;flex-direction:column;gap:8px;padding:12px 14px;min-width:0}',
+      '.bvi-sheet__row + .bvi-sheet__row{border-top:1px solid var(--dsw-alias-border-l1)}',
+      '.bvi-sheet__row--between{flex-direction:row;align-items:center;justify-content:space-between;gap:10px}',
+      '.bvi-seg{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:4px;padding:4px;border:1px solid var(--dsw-alias-border-l1);border-radius:10px;background:var(--dsw-alias-bg-layer-2)}',
+      '.bvi-seg__option{display:flex;align-items:center;justify-content:center;min-height:40px;border-radius:8px;color:var(--dsw-alias-label-secondary);font-size:12px;cursor:pointer}',
+      '.bvi-seg__option--active{background:var(--dsw-alias-card-fill);color:var(--dsw-alias-label-primary);box-shadow:inset 0 0 0 1px var(--dsw-alias-border-l2)}',
+      '.bvi-seg__option:focus-within{outline:var(--dsw-focus-ring-width) solid var(--dsw-focus-ring-color, var(--dsw-alias-state-business-primary));outline-offset:2px}',
+      '.bvi-range{width:100%;min-height:28px;box-sizing:border-box;accent-color:var(--dsw-alias-state-business-primary)}',
+      '.bvi-range__value{flex:0 0 auto;min-width:64px;padding:2px 8px;border-radius:999px;background:var(--dsw-alias-bg-layer-2);color:var(--dsw-alias-label-secondary);font-size:11px;text-align:center}',
+      '.bvi-visually-hidden{position:absolute;width:1px;height:1px;margin:-1px;padding:0;border:0;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}',
+      '.bvi-switch{display:flex;align-items:flex-start;gap:12px;position:relative;cursor:pointer}',
+      '.bvi-switch__track{position:relative;flex:0 0 auto;width:44px;height:26px;border:1px solid var(--dsw-alias-border-l2);border-radius:999px;background:var(--dsw-alias-bg-layer-2);transition:background-color 160ms ease,border-color 160ms ease}',
+      '.bvi-switch__thumb{position:absolute;top:2px;left:2px;width:20px;height:20px;border-radius:50%;background:var(--dsw-alias-label-tertiary);transition:transform 160ms ease,background-color 160ms ease}',
+      '.bvi-switch__input:checked + .bvi-switch__track{background:var(--dsw-alias-state-business-primary);border-color:var(--dsw-alias-state-business-primary)}',
+      '.bvi-switch__input:checked + .bvi-switch__track .bvi-switch__thumb{transform:translateX(18px);background:var(--dsw-alias-label-on-color)}',
+      '.bvi-switch__input:focus-visible + .bvi-switch__track{outline:var(--dsw-focus-ring-width) solid var(--dsw-focus-ring-color, var(--dsw-alias-state-business-primary));outline-offset:2px}',
+      '.bvi-switch__input:disabled + .bvi-switch__track{opacity:.5}',
+      '.bvi-switch__text{display:flex;flex-direction:column;gap:2px;min-width:0}',
+      '.bvi-switch__label{font-size:13px;color:var(--dsw-alias-label-primary)}',
+      '.bvi-switch__hint{font-size:11.5px;color:var(--dsw-alias-label-tertiary);line-height:1.45}',
+      '.bvi-switch__hint--warn{color:var(--dsw-alias-state-warn-label)}',
+
+      // Shortcut recorder: one kbd-styled label plus the record button.
+      '.bvi-shortcut{display:flex;align-items:center;gap:10px;flex-wrap:wrap;min-width:0}',
+      '.bvi-kbd{flex:1 1 auto;min-width:0;box-sizing:border-box;padding:6px 10px;border:1px solid var(--dsw-alias-border-l2);border-radius:8px;background:var(--dsw-alias-bg-layer-2);color:var(--dsw-alias-label-primary);font-family:var(--dsw-font-mono,ui-monospace,SFMono-Regular,Menlo,monospace);font-size:12px;font-weight:500;line-height:1.4;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}',
+      '.bvi-shortcut .bvi-button{flex:0 0 auto}',
       '.bvi-progress{display:flex;align-items:center;gap:8px}',
       '.bvi-progress__track{flex:1 1 auto;height:6px;border-radius:999px;background:var(--dsw-alias-bg-layer-2);overflow:hidden}',
-      '.bvi-progress__fill{height:100%;background:var(--dsw-alias-brand-primary);transition:width .2s ease}',
-      '.bvi-progress__label{font-size:11px;color:var(--dsw-alias-label-secondary);min-width:40px;text-align:right}',
-      '.bvi-notice{padding:8px 12px;border-radius:var(--dsw-radius-sm);font-size:12px}',
-      '.bvi-notice--ok{background:var(--dsw-alias-bg-layer-1);color:var(--dsw-alias-state-success-primary)}',
-      '.bvi-notice--error{background:var(--dsw-alias-bg-layer-1);color:var(--dsw-alias-state-error-primary)}',
-      '.bvi-actions{display:flex;flex-wrap:wrap;gap:8px;align-items:center}',
-      '.bvi-list{display:flex;flex-direction:column;gap:10px;margin:0;padding:0;list-style:none}',
-      '.bvi-range-row{display:flex;align-items:center;gap:10px}',
-      '.bvi-range-row input[type="range"]{flex:1 1 auto}',
-      '.bvi-range-value{min-width:72px;text-align:right;color:var(--dsw-alias-label-secondary);font-size:12px}',
-      '.bvi-check{display:flex;align-items:center;gap:8px}',
+      '.bvi-progress__fill{height:100%;background:var(--dsw-alias-state-business-primary);transition:width 200ms ease}',
+      '.bvi-progress__label{flex:0 0 auto;min-width:36px;text-align:right;color:var(--dsw-alias-label-secondary);font-size:11px}',
+      '.bvi-notice{display:flex;align-items:center;gap:8px;flex-wrap:wrap;padding:10px 12px;border-radius:10px;background:var(--dsw-alias-card-fill);font-size:12px}',
+      '.bvi-notice--ok{color:var(--dsw-alias-state-success-primary)}',
+      '.bvi-notice--error{color:var(--dsw-alias-state-error-primary)}',
+      '.bvi-notice .bvi-button{flex:0 0 auto}',
+
+      // Notes: a collapsed <details> so the static explanation stays out of the way.
+      '.bvi-notes{border:1px solid var(--dsw-alias-border-l1);border-radius:12px;background:var(--dsw-alias-bg-layer-1);overflow:hidden}',
+      '.bvi-notes__summary{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:12px 14px;font-size:13px;font-weight:600;color:var(--dsw-alias-label-primary);list-style:none;cursor:pointer}',
+      '.bvi-notes__summary::-webkit-details-marker{display:none}',
+      '.bvi-notes__body{display:flex;flex-direction:column;gap:8px;padding:12px 14px 14px;border-top:1px solid var(--dsw-alias-border-l1)}',
+      '.bvi-notes[open] .bvi-chevron{transform:rotate(180deg)}',
       '.bvi-summary{color:var(--dsw-alias-label-secondary)}',
-      '.bvi-link{color:var(--dsw-alias-brand-primary);text-decoration:none}',
-      '.bvi-link:hover{text-decoration:underline}',
-      '.bvi-break{word-break:break-all}',
-      '.bvi-md-list{display:flex;flex-direction:column;margin:0;padding:0;list-style:none;border:1px solid var(--dsw-alias-border-l2);border-radius:var(--dsw-radius-sm);overflow:hidden}',
-      '.bvi-md-list > li{margin:0;padding:0;list-style:none}',
-      '.bvi-md-item{display:flex;align-items:center;gap:8px;width:100%;box-sizing:border-box;padding:8px 10px;border:0;border-bottom:1px solid var(--dsw-alias-border-l2);background:transparent;color:inherit;font:inherit;text-align:left;cursor:pointer}',
-      '.bvi-md-list > li:last-child .bvi-md-item{border-bottom:0}',
-      '.bvi-md-item:hover{background:var(--dsw-alias-interactive-bg-hover)}',
-      '.bvi-md-item--active{background:var(--dsw-alias-interactive-bg-hover)}',
-      '.bvi-md-item__name{flex:1 1 auto;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}',
-      '.bvi-md-item__chevron{flex:0 0 auto;color:var(--dsw-alias-label-secondary);font-size:14px}',
-      '.bvi-badge--stream{color:var(--dsw-alias-brand-primary);border-color:var(--dsw-alias-brand-primary)}',
-      '.bvi-optional{color:var(--dsw-alias-label-secondary);font-size:11px;font-weight:400}',
-      '.bvi-recorder{display:flex;align-items:center;gap:8px;flex-wrap:wrap}',
-      '.bvi-recorder--active{border-color:var(--dsw-alias-brand-primary);color:var(--dsw-alias-brand-primary)}',
-      '.bvi-shortcut-label{color:var(--dsw-alias-label-primary);font-size:12px}',
-      '.bvi-error{margin:0;color:var(--dsw-alias-state-error-primary);font-size:12px}',
+
+      // Focus rings on every locally built control.
+      '.bvi-root button:focus-visible,.bvi-root a:focus-visible,.bvi-root input:focus-visible,.bvi-root select:focus-visible,.bvi-root summary:focus-visible{outline:var(--dsw-focus-ring-width) solid var(--dsw-focus-ring-color, var(--dsw-alias-state-business-primary));outline-offset:2px}',
+
+      // Wide container: two-column fields, denser inputs, inline action row.
+      '@container (min-width:560px){',
+      '.bvi-fields--2{grid-template-columns:repeat(2,minmax(0,1fr))}',
+      '.bvi-input,.bvi-select{min-height:40px;font-size:14px}',
+      '.bvi-form__actions{flex-direction:row;align-items:center;justify-content:flex-end;gap:12px}',
+      '.bvi-form__actions .bvi-button{width:auto;min-width:112px}',
+      '.bvi-form__actions .bvi-link{text-align:left}',
+      '.bvi-tab{font-size:13px}',
+      '}',
+
+      '@media (prefers-reduced-motion:reduce){',
+      '.bvi-root *,.bvi-root *::before,.bvi-root *::after{transition:none!important;animation:none!important}',
+      '}',
     ].join('\n');
 
     /**
@@ -800,42 +884,239 @@ window.__ModuleLoader__.load({
 
     /**
      * @param {{ state: any, t: Function }} props - dependency facts.
-     * @returns {any} dependency card.
+     * @returns {any} compact dependency status row or callout.
      */
     function DependencySection(props) {
       const { state } = props;
       const translateFn = props.t;
       const ready = Boolean(state.dependency && state.dependency.speechToText);
-      return h(
-        'section',
-        { className: 'bvi-card', 'data-bvi': 'dependency' },
-        h(
-          'div',
-          { className: 'bvi-row' },
-          h('span', { className: 'bvi-dot ' + (ready ? 'bvi-dot--ok' : 'bvi-dot--bad'), 'aria-hidden': 'true' }),
+      const title = h('span', { className: 'bvi-status__title' }, translateFn('dependency.title'));
+      if (ready) {
+        return h(
+          'section',
+          { className: 'bvi-dependency', 'data-bvi': 'dependency' },
           h(
             'div',
-            { className: 'bvi-grow' },
-            h('h4', { className: 'bvi-card__title' }, translateFn('dependency.title')),
-            h('p', { className: 'bvi-hint' }, ready ? translateFn('dependency.ready') : translateFn('dependency.missing')),
+            { className: 'bvi-status' },
+            h('span', { className: 'bvi-dot bvi-dot--ok', 'aria-hidden': 'true' }),
+            h('span', { className: 'bvi-status__text' }, title, h('span', { className: 'bvi-status__sentence' }, translateFn('dependency.ready'))),
           ),
+          Array.isArray(state.providers) && state.providers.length === 0
+            ? h('p', { className: 'bvi-hint' }, translateFn('dependency.noProvider'))
+            : null,
+        );
+      }
+      return h(
+        'section',
+        { className: 'bvi-callout', 'data-bvi': 'dependency' },
+        h(
+          'div',
+          { className: 'bvi-status' },
+          h('span', { className: 'bvi-dot bvi-dot--bad', 'aria-hidden': 'true' }),
+          h('span', { className: 'bvi-status__text' }, title, h('span', { className: 'bvi-status__sentence' }, translateFn('dependency.missing'))),
         ),
-        !ready
-          ? h(
-              'div',
-              { className: 'bvi-actions' },
-              h('button', { type: 'button', className: 'bvi-button bvi-button--ghost', onClick: () => openOfficialBundle() }, translateFn('dependency.open')),
-            )
-          : null,
-        ready && Array.isArray(state.providers) && state.providers.length === 0
-          ? h('p', { className: 'bvi-hint' }, translateFn('dependency.noProvider'))
-          : null,
+        h(
+          'div',
+          { className: 'bvi-callout__actions' },
+          h('button', { type: 'button', className: 'bvi-button bvi-button--ghost', onClick: () => openOfficialBundle() }, translateFn('dependency.open')),
+        ),
       );
     }
 
     /**
+     * @param {{ name: 'services'|'models'|'interaction' }} props - which tab the icon belongs to.
+     * @returns {any} 16px line icon.
+     */
+    function TabIcon(props) {
+      const common = {
+        className: 'bvi-tab__icon',
+        width: 16,
+        height: 16,
+        viewBox: '0 0 16 16',
+        fill: 'none',
+        stroke: 'currentColor',
+        strokeWidth: 1.4,
+        strokeLinecap: 'round',
+        strokeLinejoin: 'round',
+        'aria-hidden': 'true',
+        focusable: 'false',
+      };
+      if (props.name === 'services') {
+        return h(
+          'svg',
+          common,
+          h('circle', { cx: 8, cy: 8, r: 5.4 }),
+          h('path', { d: 'M2.6 8h10.8M8 2.6c1.7 1.5 2.6 3.3 2.6 5.4S9.7 11.9 8 13.4C6.3 11.9 5.4 10.1 5.4 8S6.3 4.1 8 2.6Z' }),
+        );
+      }
+      if (props.name === 'models') {
+        return h(
+          'svg',
+          common,
+          h('rect', { x: 4.6, y: 4.6, width: 6.8, height: 6.8, rx: 1.6 }),
+          h('path', { d: 'M6.4 1.8v2.8M9.6 1.8v2.8M6.4 11.4v2.8M9.6 11.4v2.8M1.8 6.4h2.8M1.8 9.6h2.8M11.4 6.4h2.8M11.4 9.6h2.8' }),
+        );
+      }
+      return h(
+        'svg',
+        common,
+        h('path', { d: 'M2.8 4.6h10.4M2.8 8h10.4M2.8 11.4h10.4' }),
+        h('circle', { cx: 6.2, cy: 4.6, r: 1.5 }),
+        h('circle', { cx: 10, cy: 8, r: 1.5 }),
+        h('circle', { cx: 5.4, cy: 11.4, r: 1.5 }),
+      );
+    }
+
+    /** @returns {any} chevron that rotates while its row is expanded. */
+    function ChevronIcon() {
+      return h(
+        'svg',
+        {
+          className: 'bvi-chevron',
+          width: 16,
+          height: 16,
+          viewBox: '0 0 16 16',
+          fill: 'none',
+          stroke: 'currentColor',
+          strokeWidth: 1.5,
+          strokeLinecap: 'round',
+          strokeLinejoin: 'round',
+          'aria-hidden': 'true',
+          focusable: 'false',
+        },
+        h('path', { d: 'M4.5 6.5 8 10l3.5-3.5' }),
+      );
+    }
+
+    /**
+     * @param {{ id: string, testId: string, checked: boolean, disabled: boolean, label: string, hint?: string, warning?: string, onChange: Function }} props - switch facts.
+     * @returns {any} switch built from the native checkbox plus a custom 44×26 track.
+     */
+    function SwitchField(props) {
+      const { id, testId, checked, disabled, label, hint, warning, onChange } = props;
+      const hintText = typeof hint === 'string' && hint !== '' ? h('span', { className: 'bvi-switch__hint' }, hint) : null;
+      const warningText = typeof warning === 'string' && warning !== '' ? h('span', { className: 'bvi-switch__hint bvi-switch__hint--warn' }, warning) : null;
+      return h(
+        'label',
+        { className: 'bvi-switch', htmlFor: id },
+        h('input', {
+          id,
+          type: 'checkbox',
+          className: 'bvi-visually-hidden bvi-switch__input',
+          'data-bvi': testId,
+          checked,
+          disabled,
+          onChange,
+        }),
+        h('span', { className: 'bvi-switch__track', 'aria-hidden': 'true' }, h('span', { className: 'bvi-switch__thumb' })),
+        h('span', { className: 'bvi-switch__text' }, h('span', { className: 'bvi-switch__label' }, label), hintText, warningText),
+      );
+    }
+
+    /** Settings page tabs, in display order. */
+    const TABS = Object.freeze([
+      Object.freeze({ id: 'services', labelKey: 'tabs.services' }),
+      Object.freeze({ id: 'models', labelKey: 'tabs.models' }),
+      Object.freeze({ id: 'interaction', labelKey: 'tabs.interaction' }),
+    ]);
+
+    /**
+     * @param {{ active: string, onChange: Function, t: Function }} props - active tab and selector.
+     * @returns {any} sticky three-segment tab bar.
+     */
+    function TabBar(props) {
+      const { active, onChange } = props;
+      const translateFn = props.t;
+      const tabRefs = useRef({});
+      const focusTab = (id) => {
+        const node = tabRefs.current[id];
+        if (node !== null && node !== undefined && typeof node.focus === 'function') node.focus();
+      };
+      const onKeyDown = (event) => {
+        const key = typeof event.key === 'string' ? event.key : '';
+        if (key !== 'ArrowLeft' && key !== 'ArrowRight' && key !== 'Home' && key !== 'End') return;
+        if (typeof event.preventDefault === 'function') event.preventDefault();
+        const current = TABS.findIndex((tab) => tab.id === active);
+        const base = current === -1 ? 0 : current;
+        const nextIndex =
+          key === 'Home'
+            ? 0
+            : key === 'End'
+              ? TABS.length - 1
+              : (base + (key === 'ArrowRight' ? 1 : TABS.length - 1)) % TABS.length;
+        const next = TABS[nextIndex];
+        onChange(next.id);
+        focusTab(next.id);
+      };
+      return h(
+        'div',
+        { className: 'bvi-tabbar', role: 'tablist', 'aria-label': translateFn('tabs.label'), onKeyDown },
+        h(
+          'div',
+          { className: 'bvi-tabbar__inner' },
+          TABS.map((tab) =>
+            h(
+              'button',
+              {
+                key: tab.id,
+                type: 'button',
+                role: 'tab',
+                id: 'bvi-tab-' + tab.id,
+                'aria-selected': tab.id === active ? 'true' : 'false',
+                'aria-controls': 'bvi-panel-' + tab.id,
+                tabIndex: tab.id === active ? 0 : -1,
+                className: 'bvi-tab',
+                'data-bvi': 'tab-' + tab.id,
+                ref: (node) => {
+                  tabRefs.current[tab.id] = node;
+                },
+                onClick: () => onChange(tab.id),
+              },
+              h(TabIcon, { name: tab.id }),
+              h('span', { className: 'bvi-tab__label' }, translateFn(tab.labelKey)),
+            ),
+          ),
+        ),
+      );
+    }
+
+    /**
+     * @param {{ id: string, active: boolean, children: any }} props - panel identity and visibility.
+     * @returns {any} one tab panel; inactive panels stay mounted but hidden.
+     */
+    function SettingsPanel(props) {
+      return h(
+        'section',
+        {
+          id: 'bvi-panel-' + props.id,
+          className: 'bvi-panel',
+          role: 'tabpanel',
+          'aria-labelledby': 'bvi-tab-' + props.id,
+          'data-bvi': 'panel-' + props.id,
+          hidden: props.active ? undefined : true,
+        },
+        props.children,
+      );
+    }
+
+    /**
+     * @param {unknown} languages - provider language codes.
+     * @param {(key: string, params?: Record<string, unknown>) => string} translateFn - translator.
+     * @returns {string} compact translated language list for the row's secondary line.
+     */
+    function languageSummary(languages, translateFn) {
+      const codes = Array.isArray(languages) ? languages : [];
+      const labels = codes
+        .slice(0, 4)
+        .map((code) => languageLabel(typeof code === 'string' ? code : '', translateFn))
+        .filter((label) => label !== '');
+      if (codes.length > 4) labels.push('…');
+      return labels.join(' · ');
+    }
+
+    /**
      * @param {{ state: any, t: Function, busy: string, onSelect: Function }} props - selection facts and callback.
-     * @returns {any} default-recognizer card.
+     * @returns {any} default-recognizer group.
      */
     function SelectionSection(props) {
       const { state, busy, onSelect } = props;
@@ -851,11 +1132,11 @@ window.__ModuleLoader__.load({
       const disabled = busy !== '' || providers.length === 0;
       return h(
         'section',
-        { className: 'bvi-card', 'data-bvi': 'selection' },
-        h('h4', { className: 'bvi-card__title' }, translateFn('selection.title')),
+        { className: 'bvi-group', 'data-bvi': 'selection' },
+        h('h2', { className: 'bvi-group__title' }, translateFn('selection.title')),
         h(
           'div',
-          { className: 'bvi-grid' },
+          { className: 'bvi-fields bvi-fields--2' },
           h(
             'label',
             { className: 'bvi-field' },
@@ -907,7 +1188,7 @@ window.__ModuleLoader__.load({
 
     /**
      * @param {{ provider: any, settings: any, t: Function, busy: string, onSave: Function }} props - one cloud vendor.
-     * @returns {any} cloud provider card.
+     * @returns {any} cloud provider form shown inside the expanded row.
      */
     function CloudCard(props) {
       const { provider, settings, busy, onSave } = props;
@@ -959,33 +1240,14 @@ window.__ModuleLoader__.load({
       };
       return h(
         'div',
-        { className: 'bvi-card', 'data-bvi': 'cloud-card', 'data-provider': provider.id },
+        { className: 'bvi-detail', id: 'bvi-cloud-detail-' + provider.id, 'data-bvi': 'cloud-card', 'data-provider': provider.id },
         h(
           'div',
-          { className: 'bvi-row bvi-row--between' },
-          h('h5', { className: 'bvi-card__title' }, localize(provider.name)),
-          h(
-            'span',
-            { className: 'bvi-row' },
-            provider.streaming === true
-              ? h('span', { className: 'bvi-badge bvi-badge--stream' }, translateFn('cloud.streaming'))
-              : null,
-            h(
-              'span',
-              { className: 'bvi-badge ' + (provider.configured ? 'bvi-badge--ok' : '') },
-              provider.configured ? translateFn('cloud.configured') : translateFn('cloud.unconfigured'),
-            ),
-          ),
-        ),
-        typeof provider.docs === 'string' && provider.docs !== ''
-          ? h('a', { className: 'bvi-link', href: provider.docs, target: '_blank', rel: 'noreferrer noopener' }, translateFn('cloud.docs'))
-          : null,
-        h(
-          'div',
-          { className: 'bvi-grid' },
+          { className: 'bvi-fields' },
           fields.map((field) => {
             const saved = typeof savedFields[field.key] === 'string' ? savedFields[field.key] : '';
             const label = localize(field.label) || field.key;
+            const controlId = 'bvi-cloud-' + provider.id + '-' + field.key;
             const placeholder = field.type === 'secret'
               ? saved !== ''
                 ? translateFn('cloud.secretStored', { masked: saved })
@@ -999,6 +1261,7 @@ window.__ModuleLoader__.load({
               ? h(
                   'select',
                   {
+                    id: controlId,
                     className: 'bvi-select',
                     'data-bvi': 'cloud-field',
                     'data-field': field.key,
@@ -1012,6 +1275,7 @@ window.__ModuleLoader__.load({
                   field.options.map((option) => h('option', { key: option.value, value: option.value }, localize(option.label) || option.value)),
                 )
               : h('input', {
+                  id: controlId,
                   className: 'bvi-input',
                   'data-bvi': 'cloud-field',
                   'data-field': field.key,
@@ -1028,28 +1292,27 @@ window.__ModuleLoader__.load({
                 });
             const canClear = field.type === 'secret' && (saved !== '' || cleared[field.key] === true);
             return h(
-              'label',
+              'div',
               { className: 'bvi-field', key: field.key },
               h(
-                'span',
-                { className: 'bvi-field__label' },
-                label,
-                field.required
-                  ? h('span', { className: 'bvi-required' }, ' · ' + translateFn('cloud.required'))
-                  : h('span', { className: 'bvi-optional' }, ' · ' + translateFn('cloud.optional')),
+                'div',
+                { className: 'bvi-field__head' },
+                h('label', { className: 'bvi-field__label', htmlFor: controlId }, label),
+                field.required ? null : h('span', { className: 'bvi-field__note' }, translateFn('cloud.optional')),
               ),
               h(
-                'span',
-                { className: 'bvi-input-row' },
+                'div',
+                { className: 'bvi-field__control' },
                 control,
                 canClear
                   ? h(
                       'button',
                       {
                         type: 'button',
-                        className: 'bvi-button bvi-button--ghost',
+                        className: 'bvi-button bvi-button--ghost bvi-button--compact',
                         'data-bvi': 'cloud-clear',
                         'data-field': field.key,
+                        'aria-label': translateFn('cloud.clearSecret'),
                         disabled: cardBusy,
                         onClick: () => {
                           setCleared({ ...cleared, [field.key]: true });
@@ -1066,7 +1329,10 @@ window.__ModuleLoader__.load({
         envNames.length > 0 ? h('p', { className: 'bvi-hint bvi-break' }, translateFn('cloud.envHint', { names: envNames.join(', ') })) : null,
         h(
           'div',
-          { className: 'bvi-actions' },
+          { className: 'bvi-form__actions' },
+          typeof provider.docs === 'string' && provider.docs !== ''
+            ? h('a', { className: 'bvi-link', href: provider.docs, target: '_blank', rel: 'noreferrer noopener' }, translateFn('cloud.docs'))
+            : null,
           h(
             'button',
             {
@@ -1076,7 +1342,7 @@ window.__ModuleLoader__.load({
               disabled: cardBusy || dirtyFields.length === 0 || Object.keys(draft).length === 0,
               onClick: save,
             },
-            cardBusy ? translateFn('saving') : translateFn('save'),
+            cardBusy ? translateFn('saving') : translateFn('cloud.save'),
           ),
         ),
       );
@@ -1084,7 +1350,7 @@ window.__ModuleLoader__.load({
 
     /**
      * @param {{ state: any, t: Function, busy: string, onSave: Function }} props - cloud section facts.
-     * @returns {any} cloud section (compact list + selected detail).
+     * @returns {any} cloud section: one accordion row per provider, only the open one renders its form.
      */
     function CloudSection(props) {
       const { state, busy, onSave } = props;
@@ -1099,65 +1365,89 @@ window.__ModuleLoader__.load({
         return cloud.length > 0 ? cloud[0].id : '';
       }, [cloud, selectionId]);
       const [selectedId, setSelectedId] = useState(defaultSelected);
+      const [expanded, setExpanded] = useState(true);
       useEffect(() => {
         if (!cloud.some((provider) => provider.id === selectedId)) setSelectedId(defaultSelected);
       }, [cloud, selectedId, defaultSelected]);
       if (cloud.length === 0) {
         return h(
           'section',
-          { className: 'bvi-card', 'data-bvi': 'cloud-list' },
-          h('h4', { className: 'bvi-section-title' }, translateFn('cloud.title')),
+          { className: 'bvi-group', 'data-bvi': 'cloud-list' },
+          h('h2', { className: 'bvi-group__title' }, translateFn('cloud.title')),
           h('p', { className: 'bvi-hint' }, translateFn('cloud.empty')),
         );
       }
       const selected = cloud.find((provider) => provider.id === selectedId) ?? cloud[0];
       const settings = state.config !== null && typeof state.config === 'object' ? state.config[selected.id] : undefined;
+      const toggle = (providerId) => {
+        if (providerId === selectedId && expanded) {
+          setExpanded(false);
+          return;
+        }
+        setSelectedId(providerId);
+        setExpanded(true);
+      };
       return h(
         'section',
-        { 'data-bvi': 'cloud-list' },
-        h('h4', { className: 'bvi-section-title' }, translateFn('cloud.title')),
-        h('p', { className: 'bvi-hint' }, translateFn('cloud.listHint')),
+        { className: 'bvi-group', 'data-bvi': 'cloud-list' },
+        h(
+          'div',
+          { className: 'bvi-group__head' },
+          h('h2', { className: 'bvi-group__title' }, translateFn('cloud.title')),
+          h('p', { className: 'bvi-hint' }, translateFn('cloud.hint')),
+        ),
         h(
           'ul',
-          { className: 'bvi-md-list' },
+          { className: 'bvi-md-list bvi-rows' },
           cloud.map((provider) => {
             const active = selected !== undefined && provider.id === selected.id;
+            const open = active && expanded;
+            const meta = languageSummary(provider.languages, translateFn);
             return h(
               'li',
-              { key: provider.id },
+              { key: provider.id, className: 'bvi-row-item' },
               h(
                 'button',
                 {
                   type: 'button',
-                  className: 'bvi-md-item' + (active ? ' bvi-md-item--active' : ''),
+                  className: 'bvi-row',
                   'data-bvi': 'cloud-item',
                   'data-provider': provider.id,
-                  'aria-pressed': active ? 'true' : 'false',
-                  onClick: () => setSelectedId(provider.id),
+                  'aria-pressed': open ? 'true' : 'false',
+                  'aria-expanded': open ? 'true' : 'false',
+                  'aria-controls': 'bvi-cloud-detail-' + provider.id,
+                  onClick: () => toggle(provider.id),
                 },
-                h('span', { className: 'bvi-md-item__name' }, localize(provider.name)),
-                provider.streaming === true
-                  ? h('span', { className: 'bvi-badge bvi-badge--stream' }, translateFn('cloud.streaming'))
-                  : null,
                 h(
                   'span',
-                  { className: 'bvi-badge ' + (provider.configured ? 'bvi-badge--ok' : '') },
-                  provider.configured ? translateFn('cloud.configured') : translateFn('cloud.unconfigured'),
+                  { className: 'bvi-row__body' },
+                  h('span', { className: 'bvi-row__name' }, localize(provider.name)),
+                  meta !== '' ? h('span', { className: 'bvi-row__meta' }, meta) : null,
                 ),
-                h('span', { className: 'bvi-md-item__chevron', 'aria-hidden': 'true' }, active ? '⌄' : '›'),
+                h(
+                  'span',
+                  { className: 'bvi-row__side' },
+                  provider.streaming === true ? h('span', { className: 'bvi-chip bvi-chip--brand' }, translateFn('cloud.streaming')) : null,
+                  h(
+                    'span',
+                    { className: 'bvi-chip ' + (provider.configured ? 'bvi-chip--ok' : 'bvi-chip--muted') },
+                    provider.configured ? translateFn('cloud.configured') : translateFn('cloud.unconfigured'),
+                  ),
+                ),
+                h(ChevronIcon),
               ),
+              open && selected !== undefined
+                ? h(CloudCard, { provider: selected, settings, t: translateFn, busy, onSave })
+                : null,
             );
           }),
         ),
-        selected !== undefined
-          ? h(CloudCard, { provider: selected, settings, t: translateFn, busy, onSave })
-          : h('p', { className: 'bvi-hint' }, translateFn('cloud.selectHint')),
       );
     }
 
     /**
      * @param {{ model: any, t: Function, busy: string, onVariant: Function, onPrepare: Function, onCancel: Function, providerRegistered: boolean, speechReady: boolean }} props - one local model.
-     * @returns {any} local model card.
+     * @returns {any} local model form shown inside the expanded row.
      */
     function LocalCard(props) {
       const { model, busy, onVariant, onPrepare, onCancel, providerRegistered, speechReady } = props;
@@ -1170,114 +1460,115 @@ window.__ModuleLoader__.load({
       useEffect(() => {
         if (downloadSources.length > 0 && !downloadSources.includes(downloadSource)) setDownloadSource(downloadSources[0]);
       }, [downloadSources, downloadSource]);
-      const variant = variants.find((entry) => entry.id === model.variant);
       const estimate = estimateText(model.setupEstimate, translateFn);
       const preparing = install.phase === PREPARING_PHASE;
       const needsInstall = install.phase === 'unprepared' || install.phase === 'cancelled' || install.phase === 'failed';
+      const variantField = variants.length > 0
+        ? h(
+            'div',
+            { className: 'bvi-field' },
+            h('label', { className: 'bvi-field__label', htmlFor: 'bvi-local-variant-' + model.id }, translateFn('local.variant')),
+            h(
+              'select',
+              {
+                id: 'bvi-local-variant-' + model.id,
+                className: 'bvi-select',
+                'data-bvi': 'local-variant',
+                value: model.variant,
+                disabled: busy !== '' || install.phase === 'preparing',
+                onChange: (event) => void onVariant(model.id, event.target.value),
+              },
+              variants.map((entry) =>
+                h(
+                  'option',
+                  { key: entry.id, value: entry.id },
+                  localize(entry.label) + (typeof entry.bytes === 'number' ? ' · ' + translateFn('local.size', { size: formatBytes(entry.bytes) }) : ''),
+                ),
+              ),
+            ),
+          )
+        : null;
+      const sourceField = downloadSources.length > 1
+        ? h(
+            'div',
+            { className: 'bvi-field' },
+            h('label', { className: 'bvi-field__label', htmlFor: 'bvi-local-source-' + model.id }, translateFn('local.downloadSource')),
+            h(
+              'select',
+              {
+                id: 'bvi-local-source-' + model.id,
+                className: 'bvi-select',
+                'data-bvi': 'local-source',
+                value: downloadSource,
+                disabled: cardBusy,
+                onChange: (event) => setDownloadSource(event.target.value),
+              },
+              downloadSources.map((source) => h('option', { key: source, value: source }, source)),
+            ),
+          )
+        : null;
+      const hintText = preparing
+        ? ''
+        : !speechReady
+          ? translateFn('local.disabled')
+          : needsInstall && !providerRegistered
+            ? translateFn('local.noProvider')
+            : '';
+      const action = preparing
+        ? h(
+            'button',
+            {
+              type: 'button',
+              className: 'bvi-button bvi-button--ghost',
+              'data-bvi': 'local-cancel',
+              disabled: busy !== '',
+              onClick: () => void onCancel(model.id),
+            },
+            translateFn('local.cancel'),
+          )
+        : needsInstall && providerRegistered
+          ? h(
+              'button',
+              {
+                type: 'button',
+                className: 'bvi-button',
+                'data-bvi': 'local-install',
+                disabled: busy !== '',
+                onClick: () => void onPrepare(model.id, downloadSources.length > 1 ? downloadSource : undefined),
+              },
+              install.phase === 'failed' || install.phase === 'cancelled' ? translateFn('local.retry') : translateFn('local.download'),
+            )
+          : null;
       return h(
         'div',
-        { className: 'bvi-card', 'data-bvi': 'local-card', 'data-provider': model.id },
-        h(
-          'div',
-          { className: 'bvi-row bvi-row--between' },
-          h('h5', { className: 'bvi-card__title' }, localize(model.name)),
-          h('span', { className: 'bvi-badge ' + (install.phase === 'ready' || install.phase === 'standby' || install.phase === 'waking' ? 'bvi-badge--ok' : '') }, phaseText(install, translateFn)),
-        ),
-        h(
-          'div',
-          { className: 'bvi-grid' },
-          variants.length > 0
-            ? h(
-                'label',
-                { className: 'bvi-field' },
-                h('span', { className: 'bvi-field__label' }, translateFn('local.variant')),
-                h(
-                  'select',
-                  {
-                    className: 'bvi-select',
-                    'data-bvi': 'local-variant',
-                    value: model.variant,
-                    disabled: busy !== '' || install.phase === 'preparing',
-                    onChange: (event) => void onVariant(model.id, event.target.value),
-                  },
-                  variants.map((entry) =>
-                    h(
-                      'option',
-                      { key: entry.id, value: entry.id },
-                      localize(entry.label) + (typeof entry.bytes === 'number' ? ' · ' + translateFn('local.size', { size: formatBytes(entry.bytes) }) : ''),
-                    ),
-                  ),
-                ),
-              )
-            : null,
-          downloadSources.length > 1
-            ? h(
-                'label',
-                { className: 'bvi-field' },
-                h('span', { className: 'bvi-field__label' }, translateFn('local.downloadSource')),
-                h(
-                  'select',
-                  {
-                    className: 'bvi-select',
-                    'data-bvi': 'local-source',
-                    value: downloadSource,
-                    disabled: cardBusy,
-                    onChange: (event) => setDownloadSource(event.target.value),
-                  },
-                  downloadSources.map((source) => h('option', { key: source, value: source }, source)),
-                ),
-              )
-            : null,
-        ),
-        variant !== undefined && typeof variant.bytes === 'number' ? h('p', { className: 'bvi-hint' }, translateFn('local.size', { size: formatBytes(variant.bytes) })) : null,
+        { className: 'bvi-detail', id: 'bvi-local-detail-' + model.id, 'data-bvi': 'local-card', 'data-provider': model.id },
+        variantField !== null || sourceField !== null ? h('div', { className: 'bvi-fields' }, variantField, sourceField) : null,
+        variants.length > 0 ? h('p', { className: 'bvi-hint' }, translateFn('local.variantHint')) : null,
         estimate !== '' ? h('p', { className: 'bvi-hint' }, estimate) : null,
+        install.phase === 'failed' ? h('p', { className: 'bvi-error' }, phaseText(install, translateFn)) : null,
         preparing && typeof install.progress === 'number'
           ? h(
               'div',
-              { className: 'bvi-progress', 'data-bvi': 'local-progress' },
+              {
+                className: 'bvi-progress',
+                'data-bvi': 'local-progress',
+                role: 'progressbar',
+                'aria-valuemin': 0,
+                'aria-valuemax': 100,
+                'aria-valuenow': install.progress,
+              },
               h('div', { className: 'bvi-progress__track' }, h('div', { className: 'bvi-progress__fill', style: { width: install.progress + '%' } })),
               h('span', { className: 'bvi-progress__label' }, install.progress + '%'),
             )
           : null,
-        h(
-          'div',
-          { className: 'bvi-actions' },
-          preparing
-            ? h(
-                'button',
-                {
-                  type: 'button',
-                  className: 'bvi-button bvi-button--ghost',
-                  'data-bvi': 'local-cancel',
-                  disabled: busy !== '',
-                  onClick: () => void onCancel(model.id),
-                },
-                translateFn('local.cancel'),
-              )
-            : !speechReady
-              ? h('span', { className: 'bvi-hint' }, translateFn('local.disabled'))
-              : needsInstall && !providerRegistered
-                ? h('span', { className: 'bvi-hint' }, translateFn('local.noProvider'))
-                : needsInstall
-                  ? h(
-                      'button',
-                      {
-                        type: 'button',
-                        className: 'bvi-button',
-                        'data-bvi': 'local-install',
-                        disabled: busy !== '',
-                        onClick: () => void onPrepare(model.id, downloadSources.length > 1 ? downloadSource : undefined),
-                      },
-                      install.phase === 'failed' || install.phase === 'cancelled' ? translateFn('local.retry') : translateFn('local.download'),
-                    )
-                  : null,
-        ),
+        hintText !== '' ? h('p', { className: 'bvi-hint' }, hintText) : null,
+        action !== null ? h('div', { className: 'bvi-form__actions' }, action) : null,
       );
     }
 
     /**
      * @param {{ state: any, t: Function, busy: string, onVariant: Function, onPrepare: Function, onCancel: Function }} props - local section facts.
-     * @returns {any} local-model section (compact list + selected detail).
+     * @returns {any} local-model section: one accordion row per model, only the open one renders its form.
      */
     function LocalSection(props) {
       const { state, busy, onVariant, onPrepare, onCancel } = props;
@@ -1293,70 +1584,101 @@ window.__ModuleLoader__.load({
         return local.length > 0 ? local[0].id : '';
       }, [local, selectionId]);
       const [selectedId, setSelectedId] = useState(defaultSelected);
+      const [expanded, setExpanded] = useState(true);
       useEffect(() => {
         if (!local.some((model) => model.id === selectedId)) setSelectedId(defaultSelected);
       }, [local, selectedId, defaultSelected]);
       if (local.length === 0) {
         return h(
           'section',
-          { className: 'bvi-card', 'data-bvi': 'local-list' },
-          h('h4', { className: 'bvi-section-title' }, translateFn('local.title')),
+          { className: 'bvi-group', 'data-bvi': 'local-list' },
+          h('h2', { className: 'bvi-group__title' }, translateFn('local.title')),
           h('p', { className: 'bvi-hint' }, translateFn('local.empty')),
         );
       }
       const selected = local.find((model) => model.id === selectedId) ?? local[0];
       const providers = Array.isArray(state.providers) ? state.providers : [];
       const registered = new Set(providers.map((provider) => provider.id));
+      const toggle = (modelId) => {
+        if (modelId === selectedId && expanded) {
+          setExpanded(false);
+          return;
+        }
+        setSelectedId(modelId);
+        setExpanded(true);
+      };
       return h(
         'section',
-        { 'data-bvi': 'local-list' },
-        h('h4', { className: 'bvi-section-title' }, translateFn('local.title')),
-        h('p', { className: 'bvi-hint' }, translateFn('local.listHint')),
+        { className: 'bvi-group', 'data-bvi': 'local-list' },
+        h(
+          'div',
+          { className: 'bvi-group__head' },
+          h('h2', { className: 'bvi-group__title' }, translateFn('local.title')),
+          h('p', { className: 'bvi-hint' }, translateFn('local.hint')),
+        ),
         h(
           'ul',
-          { className: 'bvi-md-list' },
+          { className: 'bvi-md-list bvi-rows' },
           local.map((model) => {
             const active = selected !== undefined && model.id === selected.id;
+            const open = active && expanded;
             const install = model.install !== null && typeof model.install === 'object' ? model.install : { phase: 'unprepared' };
+            const installed = isInstalledPhase(install);
+            const variants = Array.isArray(model.variants) ? model.variants : [];
+            const variant = variants.find((entry) => entry.id === model.variant);
+            const metaParts = [];
+            if (variant !== undefined) metaParts.push(localize(variant.label));
+            if (variant !== undefined && typeof variant.bytes === 'number') metaParts.push(translateFn('local.size', { size: formatBytes(variant.bytes) }));
+            if (metaParts.length === 0) metaParts.push(languageSummary(model.languages, translateFn));
+            const meta = metaParts.filter((part) => part !== '').join(' · ');
             return h(
               'li',
-              { key: model.id },
+              { key: model.id, className: 'bvi-row-item' },
               h(
                 'button',
                 {
                   type: 'button',
-                  className: 'bvi-md-item' + (active ? ' bvi-md-item--active' : ''),
+                  className: 'bvi-row',
                   'data-bvi': 'local-item',
                   'data-provider': model.id,
-                  'aria-pressed': active ? 'true' : 'false',
-                  onClick: () => setSelectedId(model.id),
+                  'aria-pressed': open ? 'true' : 'false',
+                  'aria-expanded': open ? 'true' : 'false',
+                  'aria-controls': 'bvi-local-detail-' + model.id,
+                  onClick: () => toggle(model.id),
                 },
-                h('span', { className: 'bvi-md-item__name' }, localize(model.name)),
-                model.streaming === true
-                  ? h('span', { className: 'bvi-badge bvi-badge--stream' }, translateFn('local.streaming'))
-                  : null,
                 h(
                   'span',
-                  { className: 'bvi-badge ' + (isInstalledPhase(install) ? 'bvi-badge--ok' : '') },
-                  isInstalledPhase(install) ? translateFn('local.installed') : phaseText(install, translateFn),
+                  { className: 'bvi-row__body' },
+                  h('span', { className: 'bvi-row__name' }, localize(model.name)),
+                  meta !== '' ? h('span', { className: 'bvi-row__meta' }, meta) : null,
                 ),
-                h('span', { className: 'bvi-md-item__chevron', 'aria-hidden': 'true' }, active ? '⌄' : '›'),
+                h(
+                  'span',
+                  { className: 'bvi-row__side' },
+                  model.streaming === true ? h('span', { className: 'bvi-chip bvi-chip--brand' }, translateFn('local.streaming')) : null,
+                  h(
+                    'span',
+                    { className: 'bvi-chip ' + (installed ? 'bvi-chip--ok' : install.phase === 'failed' ? 'bvi-chip--error' : 'bvi-chip--muted') },
+                    installed ? translateFn('local.installed') : phaseText(install, translateFn),
+                  ),
+                ),
+                h(ChevronIcon),
               ),
+              open && selected !== undefined
+                ? h(LocalCard, {
+                    model: selected,
+                    t: translateFn,
+                    busy,
+                    onVariant,
+                    onPrepare,
+                    onCancel,
+                    providerRegistered: registered.has(selected.id),
+                    speechReady,
+                  })
+                : null,
             );
           }),
         ),
-        selected !== undefined
-          ? h(LocalCard, {
-              model: selected,
-              t: translateFn,
-              busy,
-              onVariant,
-              onPrepare,
-              onCancel,
-              providerRegistered: registered.has(selected.id),
-              speechReady,
-            })
-          : h('p', { className: 'bvi-hint' }, translateFn('local.selectHint')),
       );
     }
 
@@ -1369,9 +1691,15 @@ window.__ModuleLoader__.load({
       return phase === 'ready' || phase === 'standby' || phase === 'waking';
     }
 
+    /** The two release actions, in display order. */
+    const RELEASE_ACTIONS = Object.freeze([
+      Object.freeze({ value: 'insert', labelKey: 'preferences.release.insert' }),
+      Object.freeze({ value: 'send', labelKey: 'preferences.release.send' }),
+    ]);
+
     /**
      * @param {{ state: any, t: Function, busy: string, onSave: Function, onResetHint: Function }} props - preferences facts.
-     * @returns {any} preferences card.
+     * @returns {any} preferences group: segmented release action, sliders, switches and save block.
      */
     function PreferencesSection(props) {
       const { state, busy, onSave, onResetHint } = props;
@@ -1402,39 +1730,61 @@ window.__ModuleLoader__.load({
       const hintBusy = busy === 'preferences:hint';
       const hintDismissed = preferences.hintDismissed === true;
       const dirty = JSON.stringify(draft) !== JSON.stringify(baseDraft);
+      const warning = draft.streaming && !streamingSupported ? translateFn('preferences.streamingUnsupported') : '';
       return h(
         'section',
-        { className: 'bvi-card', 'data-bvi': 'preferences' },
-        h('h4', { className: 'bvi-card__title' }, translateFn('preferences.title')),
+        { className: 'bvi-group', 'data-bvi': 'preferences' },
+        h('h2', { className: 'bvi-group__title' }, translateFn('preferences.title')),
         h(
           'div',
-          { className: 'bvi-grid' },
+          { className: 'bvi-sheet' },
           h(
-            'label',
-            { className: 'bvi-field' },
-            h('span', { className: 'bvi-field__label' }, translateFn('preferences.releaseAction')),
+            'div',
+            { className: 'bvi-sheet__row' },
             h(
-              'select',
-              {
-                className: 'bvi-select',
-                'data-bvi': 'preference-release',
-                value: draft.releaseAction,
-                disabled: cardBusy,
-                onChange: (event) => setDraft({ ...draft, releaseAction: event.target.value }),
-              },
-              h('option', { value: 'insert' }, translateFn('preferences.release.insert')),
-              h('option', { value: 'send' }, translateFn('preferences.release.send')),
+              'div',
+              { className: 'bvi-field' },
+              h('span', { className: 'bvi-field__label' }, translateFn('preferences.releaseAction')),
+              h(
+                'div',
+                { className: 'bvi-seg', role: 'radiogroup', 'aria-label': translateFn('preferences.releaseAction') },
+                RELEASE_ACTIONS.map((option) =>
+                  h(
+                    'label',
+                    { key: option.value, className: 'bvi-seg__option' + (draft.releaseAction === option.value ? ' bvi-seg__option--active' : '') },
+                    h('input', {
+                      type: 'radio',
+                      className: 'bvi-visually-hidden',
+                      name: 'bvi-release-action',
+                      'data-bvi': 'preference-release',
+                      'data-value': option.value,
+                      value: option.value,
+                      checked: draft.releaseAction === option.value,
+                      disabled: cardBusy,
+                      onChange: () => setDraft({ ...draft, releaseAction: option.value }),
+                    }),
+                    h('span', null, translateFn(option.labelKey)),
+                  ),
+                ),
+              ),
             ),
           ),
           h(
-            'label',
-            { className: 'bvi-field' },
-            h('span', { className: 'bvi-field__label' }, translateFn('preferences.holdDelay')),
+            'div',
+            { className: 'bvi-sheet__row' },
             h(
-              'span',
-              { className: 'bvi-range-row' },
+              'div',
+              { className: 'bvi-field' },
+              h(
+                'div',
+                { className: 'bvi-field__head' },
+                h('label', { className: 'bvi-field__label', htmlFor: 'bvi-preference-hold' }, translateFn('preferences.holdDelay')),
+                h('span', { className: 'bvi-range__value' }, translateFn('preferences.current', { value: draft.holdDelayMs })),
+              ),
               h('input', {
+                id: 'bvi-preference-hold',
                 type: 'range',
+                className: 'bvi-range',
                 'data-bvi': 'preference-hold',
                 min: 150,
                 max: 1000,
@@ -1443,18 +1793,24 @@ window.__ModuleLoader__.load({
                 disabled: cardBusy,
                 onChange: (event) => setDraft({ ...draft, holdDelayMs: Number(event.target.value) }),
               }),
-              h('span', { className: 'bvi-range-value' }, translateFn('preferences.current', { value: draft.holdDelayMs })),
             ),
           ),
           h(
-            'label',
-            { className: 'bvi-field' },
-            h('span', { className: 'bvi-field__label' }, translateFn('preferences.cancelDistance')),
+            'div',
+            { className: 'bvi-sheet__row' },
             h(
-              'span',
-              { className: 'bvi-range-row' },
+              'div',
+              { className: 'bvi-field' },
+              h(
+                'div',
+                { className: 'bvi-field__head' },
+                h('label', { className: 'bvi-field__label', htmlFor: 'bvi-preference-cancel' }, translateFn('preferences.cancelDistance')),
+                h('span', { className: 'bvi-range__value' }, translateFn('preferences.currentPx', { value: draft.cancelDistancePx })),
+              ),
               h('input', {
+                id: 'bvi-preference-cancel',
                 type: 'range',
+                className: 'bvi-range',
                 'data-bvi': 'preference-cancel',
                 min: 40,
                 max: 200,
@@ -1463,57 +1819,54 @@ window.__ModuleLoader__.load({
                 disabled: cardBusy,
                 onChange: (event) => setDraft({ ...draft, cancelDistancePx: Number(event.target.value) }),
               }),
-              h('span', { className: 'bvi-range-value' }, draft.cancelDistancePx + ' px'),
+            ),
+          ),
+          h(
+            'div',
+            { className: 'bvi-sheet__row' },
+            h(SwitchField, {
+              id: 'bvi-preference-composer-hint',
+              testId: 'preference-composer-hint',
+              checked: draft.composerHint,
+              disabled: cardBusy,
+              label: translateFn('preferences.composerHintLabel'),
+              onChange: (event) => setDraft({ ...draft, composerHint: event.target.checked }),
+            }),
+          ),
+          h(
+            'div',
+            { className: 'bvi-sheet__row' },
+            h(SwitchField, {
+              id: 'bvi-preference-streaming',
+              testId: 'preference-streaming',
+              checked: draft.streaming,
+              disabled: cardBusy,
+              label: translateFn('preferences.streaming'),
+              hint: translateFn('preferences.streamingHint'),
+              warning,
+              onChange: (event) => setDraft({ ...draft, streaming: event.target.checked }),
+            }),
+          ),
+          h(
+            'div',
+            { className: 'bvi-sheet__row bvi-sheet__row--between' },
+            h('span', { className: 'bvi-hint' }, hintDismissed ? translateFn('preferences.hintDismissed') : translateFn('preferences.hintVisible')),
+            h(
+              'button',
+              {
+                type: 'button',
+                className: 'bvi-button bvi-button--ghost',
+                'data-bvi': 'preference-reset-hint',
+                disabled: hintBusy || !hintDismissed,
+                onClick: () => void onResetHint(),
+              },
+              translateFn('preferences.resetHint'),
             ),
           ),
         ),
         h(
-          'label',
-          { className: 'bvi-check' },
-          h('input', {
-            type: 'checkbox',
-            'data-bvi': 'preference-composer-hint',
-            checked: draft.composerHint,
-            disabled: cardBusy,
-            onChange: (event) => setDraft({ ...draft, composerHint: event.target.checked }),
-          }),
-          h('span', { className: 'bvi-hint' }, translateFn('preferences.composerHintLabel')),
-        ),
-        h(
-          'label',
-          { className: 'bvi-check' },
-          h('input', {
-            type: 'checkbox',
-            'data-bvi': 'preference-streaming',
-            checked: draft.streaming,
-            disabled: cardBusy,
-            onChange: (event) => setDraft({ ...draft, streaming: event.target.checked }),
-          }),
-          h('span', { className: 'bvi-hint' }, translateFn('preferences.streaming')),
-        ),
-        h('p', { className: 'bvi-hint' }, translateFn('preferences.streamingHint')),
-        draft.streaming && !streamingSupported
-          ? h('p', { className: 'bvi-hint' }, translateFn('preferences.streamingUnsupported'))
-          : null,
-        h(
           'div',
-          { className: 'bvi-row bvi-row--between' },
-          h('span', { className: 'bvi-hint' }, hintDismissed ? translateFn('preferences.hintDismissed') : translateFn('preferences.hintVisible')),
-          h(
-            'button',
-            {
-              type: 'button',
-              className: 'bvi-button bvi-button--ghost',
-              'data-bvi': 'preference-reset-hint',
-              disabled: hintBusy || !hintDismissed,
-              onClick: () => void onResetHint(),
-            },
-            translateFn('preferences.resetHint'),
-          ),
-        ),
-        h(
-          'div',
-          { className: 'bvi-actions' },
+          { className: 'bvi-form__actions' },
           h(
             'button',
             {
@@ -1531,7 +1884,7 @@ window.__ModuleLoader__.load({
 
     /**
      * @param {{ state: any, t: Function, busy: string, onSave: Function }} props - shortcut facts and callback.
-     * @returns {any} keyboard-shortcut card.
+     * @returns {any} keyboard-shortcut group.
      */
     function ShortcutSection(props) {
       const { state, busy, onSave } = props;
@@ -1558,9 +1911,9 @@ window.__ModuleLoader__.load({
         setError('');
       };
       /**
-       * Capture a keydown while recording: modifiers alone are previewed implicitly (the none), and
-       * a complete, valid combination commits to the draft. The event is consumed so the input
-       * component's global shortcut never sees the settings-page keystroke.
+       * Capture a keydown while recording: modifiers alone are ignored, and a complete, valid
+       * combination commits to the draft. The event is consumed so the input component's global
+       * shortcut never sees the settings-page keystroke.
        * @param {any} event - React keyboard event.
        * @returns {void}
        */
@@ -1602,37 +1955,42 @@ window.__ModuleLoader__.load({
       };
       return h(
         'section',
-        { className: 'bvi-card', 'data-bvi': 'shortcut' },
-        h('h4', { className: 'bvi-card__title' }, translateFn('shortcut.title')),
+        { className: 'bvi-group', 'data-bvi': 'shortcut' },
+        h('h2', { className: 'bvi-group__title' }, translateFn('shortcut.title')),
         h('p', { className: 'bvi-hint' }, translateFn('shortcut.hint')),
         h(
-          'label',
-          { className: 'bvi-check' },
-          h('input', {
-            type: 'checkbox',
-            'data-bvi': 'shortcut-enabled',
-            checked: draft.enabled,
-            disabled: sectionBusy,
-            onChange: (event) => setDraft({ ...draft, enabled: event.target.checked }),
-          }),
-          h('span', { className: 'bvi-hint' }, translateFn('shortcut.enabled')),
-        ),
-        h(
           'div',
-          { className: 'bvi-row bvi-row--between' },
+          { className: 'bvi-sheet' },
           h(
-            'span',
-            { className: 'bvi-shortcut-label', 'data-bvi': 'shortcut-label' },
-            label === '' ? translateFn('shortcut.unset') : translateFn('shortcut.current', { label }),
+            'div',
+            { className: 'bvi-sheet__row' },
+            h(SwitchField, {
+              id: 'bvi-shortcut-enabled',
+              testId: 'shortcut-enabled',
+              checked: draft.enabled,
+              disabled: sectionBusy,
+              label: translateFn('shortcut.enabled'),
+              hint: !draft.enabled && !recording ? translateFn('shortcut.disabledHint') : '',
+              onChange: (event) => setDraft({ ...draft, enabled: event.target.checked }),
+            }),
           ),
           h(
-            'span',
-            { className: 'bvi-recorder' },
+            'div',
+            { className: 'bvi-sheet__row bvi-shortcut' },
+            h(
+              'kbd',
+              {
+                className: 'bvi-kbd',
+                'data-bvi': 'shortcut-label',
+                'aria-label': label === '' ? translateFn('shortcut.unset') : translateFn('shortcut.current', { label }),
+              },
+              label === '' ? translateFn('shortcut.unset') : label,
+            ),
             h(
               'button',
               {
                 type: 'button',
-                className: 'bvi-button bvi-button--ghost' + (recording ? ' bvi-recorder--active' : ''),
+                className: 'bvi-button bvi-button--ghost',
                 'data-bvi': 'shortcut-record',
                 'aria-pressed': recording ? 'true' : 'false',
                 disabled: sectionBusy,
@@ -1652,30 +2010,29 @@ window.__ModuleLoader__.load({
               },
               recording ? translateFn('shortcut.recording') : translateFn('shortcut.record'),
             ),
-            h(
-              'button',
-              {
-                type: 'button',
-                className: 'bvi-button bvi-button--ghost',
-                'data-bvi': 'shortcut-clear',
-                disabled: sectionBusy,
-                onClick: () => {
-                  setDraft({ ...DEFAULT_SHORTCUT });
-                  setRecording(false);
-                  setError('');
-                },
-              },
-              translateFn('shortcut.clear'),
-            ),
+            error !== ''
+              ? h('p', { className: 'bvi-error', role: 'alert', 'data-bvi': 'shortcut-error' }, error)
+              : null,
           ),
         ),
-        !draft.enabled && !recording ? h('p', { className: 'bvi-hint' }, translateFn('shortcut.disabledHint')) : null,
-        error !== ''
-          ? h('p', { className: 'bvi-error', role: 'alert', 'data-bvi': 'shortcut-error' }, error)
-          : null,
         h(
           'div',
-          { className: 'bvi-actions' },
+          { className: 'bvi-form__actions' },
+          h(
+            'button',
+            {
+              type: 'button',
+              className: 'bvi-button bvi-button--ghost',
+              'data-bvi': 'shortcut-clear',
+              disabled: sectionBusy,
+              onClick: () => {
+                setDraft({ ...DEFAULT_SHORTCUT });
+                setRecording(false);
+                setError('');
+              },
+            },
+            translateFn('shortcut.clear'),
+          ),
           h(
             'button',
             {
@@ -1693,20 +2050,25 @@ window.__ModuleLoader__.load({
 
     /**
      * @param {{ t: Function }} props - translator.
-     * @returns {any} static notes card.
+     * @returns {any} collapsed notes section.
      */
     function NotesSection(props) {
       const translateFn = props.t;
+      const paragraphs = ['notes.dependency', 'notes.cloudAudio', 'notes.localAudio', 'notes.storage', 'notes.api', 'notes.delete'];
       return h(
-        'section',
-        { className: 'bvi-card bvi-card--flat', 'data-bvi': 'notes' },
-        h('h4', { className: 'bvi-card__title' }, translateFn('notes.title')),
-        h('p', { className: 'bvi-hint' }, translateFn('notes.dependency')),
-        h('p', { className: 'bvi-hint' }, translateFn('notes.cloudAudio')),
-        h('p', { className: 'bvi-hint' }, translateFn('notes.localAudio')),
-        h('p', { className: 'bvi-hint' }, translateFn('notes.storage')),
-        h('p', { className: 'bvi-hint' }, translateFn('notes.api')),
-        h('p', { className: 'bvi-hint' }, translateFn('notes.delete')),
+        'details',
+        { className: 'bvi-notes', 'data-bvi': 'notes' },
+        h(
+          'summary',
+          { className: 'bvi-notes__summary' },
+          h('span', null, translateFn('notes.title')),
+          h(ChevronIcon),
+        ),
+        h(
+          'div',
+          { className: 'bvi-notes__body' },
+          paragraphs.map((key) => h('p', { key, className: 'bvi-hint' }, translateFn(key))),
+        ),
       );
     }
 
@@ -1718,6 +2080,7 @@ window.__ModuleLoader__.load({
     function SettingsBody(props) {
       const translateFn = typeof props.t === 'function' ? props.t : t;
       const { state, error, notice, busy, reload, run } = useServiceState(translateFn);
+      const [tab, setTab] = useState('services');
 
       const onSelect = useCallback(
         (providerId, language) => run('select', () => servicePost('/select', { providerId, language }), 'saved'),
@@ -1761,54 +2124,79 @@ window.__ModuleLoader__.load({
         return h(
           'div',
           { className: 'bvi-root', 'data-bvi': 'settings' },
-          error !== ''
-            ? h(
-                'section',
-                { className: 'bvi-card' },
-                h('p', { className: 'bvi-notice bvi-notice--error', role: 'alert', 'data-bvi': 'notice' }, error),
-                h(
-                  'div',
-                  { className: 'bvi-actions' },
+          h(
+            'div',
+            { className: 'bvi-content' },
+            error !== ''
+              ? h(
+                  'section',
+                  { className: 'bvi-group' },
+                  h('p', { className: 'bvi-notice bvi-notice--error', role: 'alert', 'data-bvi': 'notice' }, error),
                   h(
-                    'button',
-                    {
-                      type: 'button',
-                      className: 'bvi-button bvi-button--ghost',
-                      'data-bvi': 'retry-load',
-                      onClick: () => void reload(false),
-                    },
-                    translateFn('retry'),
+                    'div',
+                    { className: 'bvi-form__actions' },
+                    h(
+                      'button',
+                      {
+                        type: 'button',
+                        className: 'bvi-button bvi-button--ghost',
+                        'data-bvi': 'retry-load',
+                        onClick: () => void reload(false),
+                      },
+                      translateFn('retry'),
+                    ),
                   ),
-                ),
-              )
-            : h('p', { className: 'bvi-hint', role: 'status' }, translateFn('loading')),
+                )
+              : h('p', { className: 'bvi-hint', role: 'status' }, translateFn('loading')),
+          ),
         );
       }
       return h(
         'div',
         { className: 'bvi-root', 'data-bvi': 'settings' },
-        notice !== null && notice !== undefined
-          ? h(
-              'div',
-              { className: 'bvi-notice bvi-notice--' + (notice.kind === 'error' ? 'error' : 'ok'), role: notice.kind === 'error' ? 'alert' : 'status', 'data-bvi': 'notice' },
-              notice.text,
-            )
-          : null,
-        error !== ''
-          ? h(
-              'div',
-              { className: 'bvi-notice bvi-notice--error', role: 'alert' },
-              translateFn('errorLoad', { message: error }) + ' ',
-              h('button', { type: 'button', className: 'bvi-button bvi-button--ghost', onClick: () => void reload(false) }, translateFn('retry')),
-            )
-          : null,
-        h(DependencySection, { state, t: translateFn }),
-        h(SelectionSection, { state, t: translateFn, busy, onSelect }),
-        h(CloudSection, { state, t: translateFn, busy, onSave: onSaveCloud }),
-        h(LocalSection, { state, t: translateFn, busy, onVariant, onPrepare, onCancel }),
-        h(PreferencesSection, { state, t: translateFn, busy, onSave: onSavePreferences, onResetHint }),
-        h(ShortcutSection, { state, t: translateFn, busy, onSave: onSaveShortcut }),
-        h(NotesSection, { t: translateFn }),
+        h(
+          'div',
+          { className: 'bvi-content' },
+          notice !== null && notice !== undefined
+            ? h(
+                'div',
+                { className: 'bvi-notice bvi-notice--' + (notice.kind === 'error' ? 'error' : 'ok'), role: notice.kind === 'error' ? 'alert' : 'status', 'data-bvi': 'notice' },
+                notice.text,
+              )
+            : null,
+          error !== ''
+            ? h(
+                'div',
+                { className: 'bvi-notice bvi-notice--error', role: 'alert' },
+                error + ' ',
+                h('button', { type: 'button', className: 'bvi-button bvi-button--ghost', onClick: () => void reload(false) }, translateFn('retry')),
+              )
+            : null,
+          h(DependencySection, { state, t: translateFn }),
+          h(TabBar, { active: tab, onChange: setTab, t: translateFn }),
+          h(
+            'div',
+            { className: 'bvi-panels' },
+            h(
+              SettingsPanel,
+              { id: 'services', active: tab === 'services' },
+              h(SelectionSection, { state, t: translateFn, busy, onSelect }),
+              h(CloudSection, { state, t: translateFn, busy, onSave: onSaveCloud }),
+            ),
+            h(
+              SettingsPanel,
+              { id: 'models', active: tab === 'models' },
+              h(LocalSection, { state, t: translateFn, busy, onVariant, onPrepare, onCancel }),
+            ),
+            h(
+              SettingsPanel,
+              { id: 'interaction', active: tab === 'interaction' },
+              h(PreferencesSection, { state, t: translateFn, busy, onSave: onSavePreferences, onResetHint }),
+              h(ShortcutSection, { state, t: translateFn, busy, onSave: onSaveShortcut }),
+              h(NotesSection, { t: translateFn }),
+            ),
+          ),
+        ),
       );
     }
 

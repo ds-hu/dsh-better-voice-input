@@ -1,6 +1,6 @@
 {
   "meta": {
     "title": "更多语音识别模型 · 云端",
-    "description": "把 14 家云端语音识别服务注册进官方语音识别服务：OpenAI、火山引擎、阿里云百炼、腾讯云、智谱、SiliconFlow、ElevenLabs、Gemini、Soniox、阶跃、Cohere、OpenRouter、小米 MiMo、DeepSeek。"
+    "description": "把 14 家云端语音识别服务注册进官方语音识别服务：OpenAI、火山引擎、阿里云百炼、腾讯云、智谱、SiliconFlow、ElevenLabs、Gemini、Soniox、阶跃、Cohere、OpenRouter、小米 MiMo、DeepSeek。其中 6 家（ElevenLabs、Soniox、阿里云百炼、OpenAI RealTime、火山引擎、腾讯云）带实时 WebSocket 流式通道。"
   }
 }
