@@ -179,7 +179,7 @@ sherpa-onnx configuration inside its worker:
   docs: 'https://…',
   downloadSources: ['https://huggingface.co', 'https://hf-mirror.com'],
   defaultVariant: 'small-int8',
-  streaming: false,                       // true only for X-ASR (native online recognizer)
+  streaming: false,                       // optional; exactly X-ASR sets true (native online recognizer)
   runtime: { kind: 'offline' | 'online', threads, vad, segmentation },
   setupEstimate: { recommendedDiskBytes, expectedMemoryBytes, minimumMinutes, maximumMinutes },
   variants: [{
@@ -339,7 +339,9 @@ provider.bviStreaming = {
 }
 ```
 
-- Only providers whose catalog record declares `streaming: true` may implement it; the service
+- Records omit `streaming` (or keep `false`) unless the family has a native incremental
+  recognizer; absence means `false`. Only a provider whose catalog record declares
+  `streaming: true` may implement the extension; the service
   marks those entries in `/state` (`providers[].streaming`) and refuses `/stream/start` for any
   other provider (`streaming-unavailable`, HTTP 409).
 - The service obtains the provider object with `ctx.speechToText.resolve({ audio: new

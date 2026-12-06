@@ -146,7 +146,9 @@ test('every package ships one 0.2 version and the bundle depends on exactly thos
 test('v0.2 marks exactly one streaming family and one optional-key OpenAI-compatible entry', () => {
   const streaming = LOCAL_MODELS.filter((record) => record.streaming === true)
   assert.deepEqual(streaming.map((record) => record.family), ['x-asr'], 'only the native online recognizer streams')
-  for (const record of LOCAL_MODELS) assert.equal(typeof record.streaming, 'boolean', record.id)
+  for (const record of LOCAL_MODELS) {
+    if (record !== streaming[0]) assert.notEqual(record.streaming, true, `${record.id} must not claim streaming`)
+  }
   const openai = CLOUD_CATALOG.find((record) => record.vendor === 'openai')
   assert.ok(openai, 'the OpenAI-compatible entry must exist')
   assert.match(openai.name.zh, /兼容/)
@@ -167,9 +169,15 @@ test('v0.2 preferences default to live text on and a disabled Ctrl+Shift+Space s
 
 test('the service contract exposes eleven exact routes, four of them streaming', () => {
   assert.equal(Object.keys(ROUTES).length, 11)
-  for (const route of [ROUTES.streamStart, ROUTES.streamChunk, ROUTES.streamFinish, ROUTES.streamCancel]) {
-    assert.match(route, /^\/api\/better-voice-input\/stream\/(start|chunk|finish|cancel)$/)
-    assert.match(read('packages/service/lib/index.js'), new RegExp(route.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')))
+  const index = read('packages/service/lib/index.js')
+  for (const [key, route] of [
+    ['streamStart', /^\/api\/better-voice-input\/stream\/start$/],
+    ['streamChunk', /^\/api\/better-voice-input\/stream\/chunk$/],
+    ['streamFinish', /^\/api\/better-voice-input\/stream\/finish$/],
+    ['streamCancel', /^\/api\/better-voice-input\/stream\/cancel$/],
+  ]) {
+    assert.match(ROUTES[key], route)
+    assert.match(index, new RegExp('ROUTES\\.' + key), key)
   }
   const input = read('packages/input/lib/client.js')
   assert.match(input, /preferences\.streaming/)
