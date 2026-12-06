@@ -136,9 +136,11 @@ test('every row has artwork and no source file depends on a local machine path',
     assert.ok(existsSync(join(root, dir, 'NOTICE')), `${dir}/NOTICE`)
   }
   const sourceRoots = ['lib', 'packages', 'scripts', 'test', '.github']
+  const self = fileURLToPath(import.meta.url)
   const files = sourceRoots.flatMap((dir) => walk(join(root, dir)))
   assert.ok(files.length > 10)
   for (const file of files) {
+    if (file === self) continue
     if (!/\.(js|mjs|cjs|json|yml|yaml)$/.test(file)) continue
     const text = readFileSync(file, 'utf8')
     assert.ok(!text.includes('/workspace/projects/'), `${file} leaks a local workspace path`)
