@@ -21,7 +21,7 @@ import {
   normalizePreparation,
   toErrorPayload,
 } from '../packages/service/lib/api.js'
-import { ConfigError } from '../packages/core/lib/config-store.js'
+import { ConfigError, defaultConfig } from '../packages/core/lib/config-store.js'
 import { ProviderError } from '../packages/core/lib/http.js'
 import { WavError, encodeWav } from '../packages/core/lib/wav.js'
 
@@ -370,6 +370,20 @@ test('state falls back to catalog defaults for a local variant and shows unprepa
   assert.deepEqual(state.local[0].install, { phase: 'unprepared' })
 })
 
+test('state exposes a saved local model directory and omits it when unset', async () => {
+  const withDir = await createTestApi({
+    store: createStore({
+      ...defaultConfig(),
+      local: { 'bvi-local-sensevoice': { variant: 'large-fp32', modelDir: '/models/sensevoice' } },
+    }),
+  }).state()
+  assert.equal(withDir.local[0].variant, 'large-fp32')
+  assert.equal(withDir.local[0].modelDir, '/models/sensevoice')
+
+  const withoutDir = await createTestApi().state()
+  assert.equal('modelDir' in withoutDir.local[0], false)
+})
+
 test('saveConfig validates and persists cloud settings, then returns the refreshed state', async () => {
   const store = createStore()
   const api = createTestApi({ store })
@@ -431,6 +445,42 @@ test('saveConfig stores the local variant and validates it against the catalog',
   await assertApiError(api.saveConfig({ providerId: 'bvi-local-sensevoice', values: { apiKey: 'x' } }), 400, 'unknown-field')
 })
 
+test('saveConfig keeps the local model directory only while the variant selection stays the same', async () => {
+  const store = createStore({
+    ...defaultConfig(),
+    local: { 'bvi-local-sensevoice': { variant: 'large-fp32', modelDir: '/models/sensevoice' } },
+  })
+  const api = createTestApi({ store })
+
+  await api.saveConfig({ providerId: 'bvi-local-sensevoice', values: { variant: 'large-fp32' } })
+  assert.deepEqual(
+    store.value().local['bvi-local-sensevoice'],
+    { variant: 'large-fp32', modelDir: '/models/sensevoice' },
+    're-saving the same variant keeps the imported directory',
+  )
+
+  await api.saveConfig({ providerId: 'bvi-local-sensevoice', values: { variant: 'small-int8' } })
+  assert.deepEqual(
+    store.value().local['bvi-local-sensevoice'],
+    { variant: 'small-int8' },
+    'switching the variant drops the directory pinned to the old one',
+  )
+
+  // Saving the effective default variant when no variant was stored keeps the directory too.
+  const defaultStore = createStore({
+    ...defaultConfig(),
+    local: { 'bvi-local-sensevoice': { modelDir: '/models/sensevoice' } },
+  })
+  await createTestApi({ store: defaultStore }).saveConfig({
+    providerId: 'bvi-local-sensevoice',
+    values: { variant: 'small-int8' },
+  })
+  assert.deepEqual(defaultStore.value().local['bvi-local-sensevoice'], {
+    variant: 'small-int8',
+    modelDir: '/models/sensevoice',
+  })
+})
+
 test('select validates against the registry and relays the choice', async () => {
   const speech = createSpeech()
   const api = createTestApi({ speech })
@@ -462,13 +512,17 @@ test('prepare and cancelPreparation relay to the registry', async () => {
   const api = createTestApi({ store, speech })
 
   await api.prepare({ providerId: 'bvi-local-sensevoice' })
-  assert.deepEqual(speech.calls.prepare[0], { id: 'bvi-local-sensevoice', options: { variant: 'large-fp32' } })
+  assert.deepEqual(speech.calls.prepare[0], {
+    id: 'bvi-local-sensevoice',
+    options: { variant: 'large-fp32', modelDir: null },
+  })
 
   await api.prepare({ providerId: 'bvi-local-sensevoice', downloadSource: 'https://hf-mirror.com' })
   assert.deepEqual(speech.calls.prepare[1], {
     id: 'bvi-local-sensevoice',
-    options: { variant: 'large-fp32', downloadSource: 'https://hf-mirror.com' },
+    options: { variant: 'large-fp32', modelDir: null, downloadSource: 'https://hf-mirror.com' },
   })
+  assert.deepEqual(store.value().local['bvi-local-sensevoice'], { variant: 'large-fp32' }, 'no directory was stored')
 
   await api.cancelPreparation({ providerId: 'bvi-local-sensevoice' })
   assert.deepEqual(speech.calls.cancel, ['bvi-local-sensevoice'])
@@ -476,6 +530,114 @@ test('prepare and cancelPreparation relay to the registry', async () => {
   await assertApiError(api.prepare({ providerId: 'missing' }), 400, 'provider-unavailable')
   await assertApiError(api.prepare({ providerId: 'bvi-local-sensevoice', downloadSource: 42 }), 400, 'invalid-body')
   await assertApiError(api.cancelPreparation({}), 400, 'invalid-body')
+})
+
+test('prepare persists an explicit model directory and forwards it to the local provider', async () => {
+  const speech = createSpeech()
+  const store = createStore({
+    ...defaultConfig(),
+    local: { 'bvi-local-sensevoice': { variant: 'large-fp32' } },
+  })
+  const api = createTestApi({ store, speech })
+
+  const state = await api.prepare({ providerId: 'bvi-local-sensevoice', modelDir: '/models/sensevoice' })
+  assert.deepEqual(store.value().local['bvi-local-sensevoice'], {
+    variant: 'large-fp32',
+    modelDir: '/models/sensevoice',
+  })
+  assert.deepEqual(speech.calls.prepare[0], {
+    id: 'bvi-local-sensevoice',
+    options: { variant: 'large-fp32', modelDir: '/models/sensevoice' },
+  })
+  assert.equal(state.local[0].modelDir, '/models/sensevoice', 'the refreshed state exposes the directory')
+
+  // The path is trimmed before it is stored and forwarded.
+  await api.prepare({ providerId: 'bvi-local-sensevoice', modelDir: '  /models/sensevoice-trimmed  ' })
+  assert.equal(store.value().local['bvi-local-sensevoice'].modelDir, '/models/sensevoice-trimmed')
+  assert.deepEqual(speech.calls.prepare[1], {
+    id: 'bvi-local-sensevoice',
+    options: { variant: 'large-fp32', modelDir: '/models/sensevoice-trimmed' },
+  })
+})
+
+test('prepare clears a saved model directory with null and forces a managed download', async () => {
+  const speech = createSpeech()
+  const store = createStore({
+    ...defaultConfig(),
+    local: { 'bvi-local-sensevoice': { variant: 'large-fp32', modelDir: '/models/sensevoice' } },
+  })
+  const api = createTestApi({ store, speech })
+
+  const state = await api.prepare({ providerId: 'bvi-local-sensevoice', modelDir: null })
+  assert.deepEqual(store.value().local['bvi-local-sensevoice'], { variant: 'large-fp32' })
+  assert.deepEqual(speech.calls.prepare[0], {
+    id: 'bvi-local-sensevoice',
+    options: { variant: 'large-fp32', modelDir: null },
+  })
+  assert.equal('modelDir' in state.local[0], false, 'the cleared directory disappears from the state')
+})
+
+test('prepare forwards the saved model directory when the body does not repeat it', async () => {
+  const speech = createSpeech()
+  const store = createStore({
+    ...defaultConfig(),
+    local: { 'bvi-local-sensevoice': { variant: 'large-fp32', modelDir: '/models/sensevoice' } },
+  })
+  const api = createTestApi({ store, speech })
+
+  await api.prepare({ providerId: 'bvi-local-sensevoice' })
+  assert.deepEqual(speech.calls.prepare[0], {
+    id: 'bvi-local-sensevoice',
+    options: { variant: 'large-fp32', modelDir: '/models/sensevoice' },
+  })
+
+  // The saved directory composes with the existing download-source option.
+  await api.prepare({ providerId: 'bvi-local-sensevoice', downloadSource: 'https://hf-mirror.com' })
+  assert.deepEqual(speech.calls.prepare[1], {
+    id: 'bvi-local-sensevoice',
+    options: { variant: 'large-fp32', modelDir: '/models/sensevoice', downloadSource: 'https://hf-mirror.com' },
+  })
+
+  // A local provider without any saved directory still receives the explicit null.
+  const blankSpeech = createSpeech()
+  const blankApi = createTestApi({ store: createStore(defaultConfig()), speech: blankSpeech })
+  await blankApi.prepare({ providerId: 'bvi-local-sensevoice' })
+  assert.deepEqual(blankSpeech.calls.prepare[0], { id: 'bvi-local-sensevoice', options: { modelDir: null } })
+})
+
+test('prepare rejects a model directory for non-local providers', async () => {
+  const speech = createSpeech()
+  const store = createStore(defaultConfig())
+  const api = createTestApi({ store, speech })
+
+  await assertApiError(
+    api.prepare({ providerId: 'bvi-cloud-openai', modelDir: '/models/sensevoice' }),
+    400,
+    'invalid-body',
+  )
+  await assertApiError(api.prepare({ providerId: 'bvi-cloud-openai', modelDir: null }), 400, 'invalid-body')
+  assert.deepEqual(speech.calls.prepare, [], 'a rejected body never reaches the registry')
+  assert.deepEqual(store.value().local, {}, 'nothing is persisted for a cloud provider')
+})
+
+test('prepare validates the model directory shape before storing it', async () => {
+  const speech = createSpeech()
+  const store = createStore({
+    ...defaultConfig(),
+    local: { 'bvi-local-sensevoice': { variant: 'large-fp32', modelDir: '/models/sensevoice' } },
+  })
+  const api = createTestApi({ store, speech })
+
+  const invalid = ['models/sensevoice', '', '   ', 42, '/models/\0sensevoice', `/${'x'.repeat(4096)}`]
+  for (const modelDir of invalid) {
+    await assertApiError(api.prepare({ providerId: 'bvi-local-sensevoice', modelDir }), 400, 'invalid-directory')
+  }
+  assert.deepEqual(speech.calls.prepare, [], 'an invalid directory never reaches preparation')
+  assert.deepEqual(
+    store.value().local['bvi-local-sensevoice'],
+    { variant: 'large-fp32', modelDir: '/models/sensevoice' },
+    'the saved directory is untouched by a rejected request',
+  )
 })
 
 test('prepare maps registry failures to the error envelope', async () => {

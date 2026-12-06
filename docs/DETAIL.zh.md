@@ -20,7 +20,8 @@
 - **7 个本地模型系列** —— SenseVoice、FunASR Nano、Qwen3-ASR、Parakeet、GigaAM、FireRedASR、
   X-ASR，每个系列可选不同变体。它们通过 `sherpa-onnx-node` 在本机运行，首次使用时下载到
   `$DSH_HOME/better-voice-input/models`，逐文件校验固定的 SHA-256；推理在子进程中运行，
-  单个模型崩溃不会影响 Harness。
+  单个模型崩溃不会影响 Harness。如果模型目录已经存在（例如用 sherpa-onnx 自己下载过），
+  设置页可以直接复用该目录：逐文件校验后原地使用，不复制文件。
 
 组件：**更多语音识别模型 · 云端**、**更多语音识别模型 · 本地**、**语音识别服务**
 （配置存储、同源 HTTP API、本设置页）。
@@ -61,6 +62,8 @@ API Key；本地模型需要磁盘空间与 CPU，无需 GPU。
 
 语音只会发送到你所选择的服务——你配置的云端接口，或本地模型（完全在本机）。没有遥测，没有中转。
 API Key 保存在 host（浏览器只看掩码，磁盘权限 `0600`）。模型从 sherpa-onnx 上游仓库下载，并按固定摘要校验。
+本地模型在 DSH 宿主进程内运行，手机等远程浏览器打开 Web GUI 时音频也只到你的 DSH 主机，
+不需要为远程访问再套一层 OpenAI 兼容接口。
 
 ## 链接
 

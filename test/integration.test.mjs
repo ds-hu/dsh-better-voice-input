@@ -111,6 +111,8 @@ test('documentation still describes the implemented contract', () => {
   assert.match(contracts, /LOCAL_MODELS/)
   assert.match(contracts, /releaseAction/)
   assert.match(contracts, /bvi-local-/)
+  assert.match(contracts, /modelDir/)
+  assert.match(contracts, /invalid-directory/)
 })
 
 test('README stays bilingual, feature-first and linked to the technical docs', () => {
@@ -125,6 +127,8 @@ test('README stays bilingual, feature-first and linked to the technical docs', (
   }
   assert.match(zh, /按住输入框/)
   assert.match(en, /hold/i)
+  assert.match(zh, /已有模型目录/)
+  assert.match(en, /existing .*directory|reuse an existing model directory/i)
   const files = bundle.files
   for (const file of ['README.md', 'README.en.md', 'LICENSE', 'NOTICE', 'cordis.patch.yml', 'locale/*.json']) {
     assert.ok(files.includes(file) || existsSync(join(root, file.replace('*', 'zh'))), file)
@@ -132,7 +136,7 @@ test('README stays bilingual, feature-first and linked to the technical docs', (
   assert.ok(!files.includes('README.zh-CN.md'), 'the removed duplicate README must not be published')
 })
 
-test('every package ships one 0.3 version and the bundle depends on exactly those versions', () => {
+test('every package ships one 0.4 version and the bundle depends on exactly those versions', () => {
   const version = bundle.version
   assert.match(version, /^\d+\.\d+\.\d+$/)
   for (const dir of ['packages/core', 'packages/service', 'packages/cloud', 'packages/local', 'packages/input']) {
@@ -192,6 +196,7 @@ test('the service contract exposes eleven exact routes, four of them streaming',
   const serviceClient = read('packages/service/lib/client.js')
   assert.match(serviceClient, /bvi-md-list/)
   assert.match(serviceClient, /shortcut/)
+  assert.match(serviceClient, /local-model-dir/)
 })
 
 test('the OpenAI-compatible smoke workflow proves the keyless self-hosted path in CI', () => {
@@ -226,6 +231,24 @@ test('documentation and READMEs describe the v0.2 streaming, shortcut and settin
   assert.match(zh, /预览|preview-settings/)
   assert.match(en, /streaming/i)
   assert.match(en, /shortcut/i)
+})
+
+test('documentation and the real-model smoke cover existing-directory reuse', () => {
+  const architecture = read('docs/ARCHITECTURE.md')
+  const contracts = read('docs/CONTRACTS.md')
+  const verification = read('docs/VERIFICATION.md')
+  const research = read('docs/research/local-models.md')
+  const smoke = read('scripts/smoke-local-models.mjs')
+  for (const pattern of [/modelDir/, /in place|原地/, /managed download|托管下载/]) {
+    assert.match(contracts, pattern)
+  }
+  assert.match(architecture, /modelDir/)
+  assert.match(architecture, /provision\/import\.js|import\.js/)
+  assert.match(verification, /Existing model directory reuse/)
+  assert.match(verification, /local-models-smoke\.yml/)
+  assert.match(research, /复用已有模型目录/)
+  assert.match(smoke, /modelDir/)
+  assert.match(smoke, /directory reuse ok/)
 })
 
 test('every row has artwork and no source file depends on a local machine path', () => {

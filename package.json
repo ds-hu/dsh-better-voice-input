@@ -1,6 +1,6 @@
 {
   "name": "@ds-hu/dsh-better-voice-input",
-  "version": "0.3.0",
+  "version": "0.4.0",
   "description": "Better voice input for the DeepSeek Harness Web GUI: 21 speech-recognition models (14 cloud APIs + 7 downloadable sherpa-onnx local models, 7 with live realtime streaming) on the official experimental speech-to-text seam, plus a DeepSeek-App-style hold-to-talk composer — long-press to talk, release to insert, slide up to cancel.",
   "type": "module",
   "publishConfig": {
@@ -27,11 +27,11 @@
     "dsh": ">=0.2.2-rc.5 <0.3.0"
   },
   "dependencies": {
-    "@ds-hu/dsh-bvi-core": "0.3.0",
-    "@ds-hu/dsh-bvi-service": "0.3.0",
-    "@ds-hu/dsh-bvi-cloud": "0.3.0",
-    "@ds-hu/dsh-bvi-local": "0.3.0",
-    "@ds-hu/dsh-bvi-input": "0.3.0"
+    "@ds-hu/dsh-bvi-core": "0.4.0",
+    "@ds-hu/dsh-bvi-service": "0.4.0",
+    "@ds-hu/dsh-bvi-cloud": "0.4.0",
+    "@ds-hu/dsh-bvi-local": "0.4.0",
+    "@ds-hu/dsh-bvi-input": "0.4.0"
   },
   "repository": {
     "type": "git",

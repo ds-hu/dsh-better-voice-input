@@ -1,6 +1,6 @@
 {
   "name": "@ds-hu/dsh-bvi-cloud",
-  "version": "0.3.0",
+  "version": "0.4.0",
   "description": "More speech models, cloud: registers 14 cloud speech-recognition providers (OpenAI, Volcengine, DashScope, Tencent, Zhipu, SiliconFlow, ElevenLabs, Gemini, Soniox and more) into the official experimental speech-to-text service, six of them with live realtime websocket streaming.",
   "type": "module",
   "main": "lib/index.js",
@@ -12,7 +12,7 @@
   },
   "icon": "./icon.svg",
   "dependencies": {
-    "@ds-hu/dsh-bvi-core": "0.3.0",
+    "@ds-hu/dsh-bvi-core": "0.4.0",
     "ws": "^8.23.1"
   },
   "peerDependencies": {

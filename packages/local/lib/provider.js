@@ -18,15 +18,21 @@
  * `config.json` (`local[providerId].variant`), so a non-default variant also works when the
  * provider is driven directly (smoke tests, scripts).
  *
- * All model files live under `<dataRoot>/<family>/<variant>/`; the shared Silero VAD model lives
- * under `<dataRoot>/_shared/`. The data root is the row's `config.dataRoot` (an absolute model
- * directory), never a guessed home directory.
+ * The second `prepare(options)` extension, `options.modelDir`, reuses a model directory the user
+ * already has instead of downloading it: the provider verifies it in place through
+ * `provision/import.js` and then starts the worker on that directory. Imported directories are
+ * read-only for the host, and switching the source (imported ↔ managed) restarts the worker.
+ *
+ * All managed model files live under `<dataRoot>/<family>/<variant>/`; the shared Silero VAD model
+ * lives under `<dataRoot>/_shared/`. The data root is the row's `config.dataRoot` (an absolute
+ * model directory), never a guessed home directory.
  *
  * @module @ds-hu/dsh-bvi-local/provider
  */
-import { join } from 'node:path'
+import { isAbsolute, join, resolve } from 'node:path'
 import { MAX_WAV_BYTES, ProviderError, validateWav } from '@ds-hu/dsh-bvi-core'
 import { SHARED_ASSETS } from '@ds-hu/dsh-bvi-core/catalog/local.js'
+import { verifyImportedVariant } from './provision/import.js'
 import { downloadSourcesForVariant, ensureVariantInstalled } from './provision/install.js'
 import { MAX_STREAM_CHUNK_BYTES, WorkerError, WorkerRuntime } from './worker/runtime.js'
 
@@ -187,9 +193,9 @@ export class LocalProvider {
   #state = { phase: 'unprepared' }
   /** @type {Set<Function>} */
   #listeners = new Set()
-  /** @type {{ variant: Record<string, any>, variantDir: string, vadPath: string|undefined }|null} */
+  /** @type {{ variant: Record<string, any>, variantDir: string, vadPath: string|undefined, modelDir: string|undefined }|null} */
   #active = null
-  /** @type {{ explicit: boolean, variantId: string|undefined, downloadSource: string|undefined, controller: AbortController, promise: Promise<void> }|null} */
+  /** @type {{ explicit: boolean, variantId: string|undefined, modelDir: string|undefined, downloadSource: string|undefined, controller: AbortController, promise: Promise<void> }|null} */
   #preparing = null
   /** @type {Promise<void>|null} */
   #wakePromise = null
@@ -256,7 +262,7 @@ export class LocalProvider {
   /** @type {{ id: string, name: string, location: 'host-local', languages: string[], setupEstimate?: Record<string, number>, downloadSources: string[] }} */
   info
 
-  /** @type {{ snapshot: () => { phase: string, [key: string]: any }, subscribe: (listener: () => void) => () => void, prepare: (options?: { variant?: string, downloadSource?: string, signal?: AbortSignal }) => Promise<void>, cancel: () => Promise<void> }} */
+  /** @type {{ snapshot: () => { phase: string, [key: string]: any }, subscribe: (listener: () => void) => () => void, prepare: (options?: { variant?: string, modelDir?: string|null, downloadSource?: string, signal?: AbortSignal }) => Promise<void>, cancel: () => Promise<void> }} */
   preparation
 
   /** @type {{ start: (options?: { language?: string }) => Promise<{ push: (pcm: Uint8Array) => Promise<{ partial: string }>, finish: () => Promise<{ text: string, audioSeconds: number, inferenceSeconds: number }>, cancel: () => Promise<void> }> }|undefined} */
@@ -355,6 +361,25 @@ export class LocalProvider {
   }
 
   /**
+   * Validate and normalize the `modelDir` preparation extension.
+   * @param {unknown} value - requested model directory; `null` forces the managed download and
+   *   `undefined` keeps the current source while the provider is ready or standing by.
+   * @returns {string|null|undefined} normalized absolute directory, `null` for the managed
+   *   download, or `undefined` when the caller did not choose a source.
+   * @throws {Error} when the value is not a non-empty absolute directory path without NUL bytes.
+   */
+  #resolveModelDir(value) {
+    if (value === undefined) return undefined
+    if (value === null) return null
+    if (typeof value !== 'string') throw new Error(`${this.#options.model.id}: modelDir must be an absolute directory path`)
+    const trimmed = value.trim()
+    if (trimmed === '') throw new Error(`${this.#options.model.id}: modelDir must be a non-empty absolute path`)
+    if (trimmed.includes('\0')) throw new Error(`${this.#options.model.id}: modelDir must not contain NUL bytes`)
+    if (!isAbsolute(trimmed)) throw new Error(`${this.#options.model.id}: modelDir must be an absolute path: ${trimmed}`)
+    return resolve(trimmed)
+  }
+
+  /**
    * Map an installation progress event onto the official preparation state.
    * @param {Record<string, any>} progress - installation event.
    * @returns {void}
@@ -395,8 +420,13 @@ export class LocalProvider {
   }
 
   /**
-   * Install the variant and start its worker, publishing official phases as it goes.
-   * @param {{ explicit: boolean, variantId: string|undefined, downloadSource: string|undefined, controller: AbortController }} task - preparation task.
+   * Install (or verify an imported) variant and start its worker, publishing official phases as it
+   * goes.
+   *
+   * A source switch (managed download ↔ imported directory) and a variant switch both stop the
+   * previous worker before the new layout is prepared, because the worker process pins the model
+   * files it was started with.
+   * @param {{ explicit: boolean, variantId: string|undefined, modelDir: string|undefined, downloadSource: string|undefined, controller: AbortController }} task - preparation task.
    * @returns {Promise<void>} resolves when the state is terminal (`ready`, `failed` or `cancelled`).
    */
   async #runPreparation(task) {
@@ -406,23 +436,48 @@ export class LocalProvider {
       variant = await this.#resolveVariant(task)
       task.variantId = variant.id
       if (task.controller.signal.aborted) throw task.controller.signal.reason
-      this.#assertDownloadSource(variant, task.downloadSource)
-      this.#publish({ phase: 'checking', step: 'check', startedAt: Date.now(), variant: variant.id })
-      if (this.#runtime.snapshot().state === 'ready' && this.#active !== null && this.#active.variant.id !== variant.id) {
-        await this.#runtime.stop('variant-switch')
+      const modelDir = task.modelDir
+      if (modelDir === undefined) {
+        this.#assertDownloadSource(variant, task.downloadSource)
+        this.#publish({ phase: 'checking', step: 'check', startedAt: Date.now(), variant: variant.id })
+      } else {
+        this.#publish({ phase: 'checking', step: 'import', startedAt: Date.now(), variant: variant.id })
+      }
+      const active = this.#active
+      if (this.#runtime.snapshot().state === 'ready' && active !== null) {
+        const sourceChanged = active.modelDir !== modelDir
+        if (active.variant.id !== variant.id || sourceChanged) {
+          await this.#runtime.stop(sourceChanged ? 'source-switch' : 'variant-switch')
+        }
       }
       const vadAsset = needsVad(model) ? SHARED_ASSETS.vad : undefined
-      const install = await ensureVariantInstalled({
-        root: this.#options.dataRoot,
-        model,
-        variant,
-        vadAsset,
-        downloadSource: task.downloadSource,
-        signal: task.controller.signal,
-        onProgress: (progress) => this.#publishInstallProgress(progress),
-        fetchImpl: this.#options.fetchImpl,
-        downloadTimeoutMs: this.#options.downloadTimeoutMs,
-      })
+      /** @type {{ variantDir: string, files: Map<string, string>, vadPath: string|undefined }} */
+      let install
+      if (modelDir === undefined) {
+        install = await ensureVariantInstalled({
+          root: this.#options.dataRoot,
+          model,
+          variant,
+          vadAsset,
+          downloadSource: task.downloadSource,
+          signal: task.controller.signal,
+          onProgress: (progress) => this.#publishInstallProgress(progress),
+          fetchImpl: this.#options.fetchImpl,
+          downloadTimeoutMs: this.#options.downloadTimeoutMs,
+        })
+      } else {
+        install = await verifyImportedVariant({
+          root: this.#options.dataRoot,
+          model,
+          variant,
+          vadAsset,
+          directory: modelDir,
+          signal: task.controller.signal,
+          onProgress: (progress) => this.#publishInstallProgress(progress),
+          fetchImpl: this.#options.fetchImpl,
+          downloadTimeoutMs: this.#options.downloadTimeoutMs,
+        })
+      }
       if (task.controller.signal.aborted) throw task.controller.signal.reason
       this.#publish({ phase: 'loading', step: 'load', startedAt: Date.now(), variant: variant.id })
       await this.#runtime.ensureStarted({
@@ -433,7 +488,7 @@ export class LocalProvider {
         maxAudioBytes: MAX_WAV_BYTES,
       }, task.controller.signal)
       if (task.controller.signal.aborted) throw task.controller.signal.reason
-      this.#active = { variant, variantDir: install.variantDir, vadPath: install.vadPath }
+      this.#active = { variant, variantDir: install.variantDir, vadPath: install.vadPath, modelDir }
       this.#publish({ phase: 'ready', variant: variant.id })
     } catch (error) {
       const cancelled = task.controller.signal.aborted
@@ -452,14 +507,18 @@ export class LocalProvider {
    * Start (or join) preparation of one variant.
    *
    * Idempotent when the requested variant is already prepared or being prepared. A second call
-   * that asks for a *different* variant while one is in flight is rejected instead of silently
-   * joining the wrong work.
-   * @param {{ variant?: string, downloadSource?: string, signal?: AbortSignal }} [options] - official options
-   *   plus our `variant` extension.
+   * that asks for a *different* variant (or a different model source) while one is in flight is
+   * rejected instead of silently joining the wrong work.
+   *
+   * `options.modelDir` selects where the model files come from: a string is an absolute directory
+   * that is verified in place, `null` forces the managed download under `dataRoot`, and an omitted
+   * value keeps the current source as long as the provider is ready or standing by.
+   * @param {{ variant?: string, modelDir?: string|null, downloadSource?: string, signal?: AbortSignal }} [options] - official options
+   *   plus our `variant` and `modelDir` extensions.
    * @returns {Promise<void>} resolves when the preparation task reaches a terminal phase; it never
    *   rejects (failures are published as the official `failed` state).
-   * @throws {Error} when the provider was disposed, the requested variant is unknown, or another
-   *   variant is already being prepared.
+   * @throws {Error} when the provider was disposed, the requested variant or directory is invalid,
+   *   or another variant/source is already being prepared.
    */
   prepare(options = {}) {
     if (this.#disposed) throw new Error(`bvi-local: provider ${this.#options.model.id} is disposed`)
@@ -467,21 +526,33 @@ export class LocalProvider {
     if (requested !== undefined && !this.#options.model.variants.some((entry) => entry.id === requested)) {
       throw new Error(`Unknown local model variant: ${this.#options.model.id}/${requested}`)
     }
+    const modelDir = this.#resolveModelDir(options.modelDir)
+    // The effective source: an imported directory, or undefined for the managed download. The raw
+    // value still distinguishes "keep the current source" (undefined) from "force managed" (null).
+    const requestedDir = modelDir === null ? undefined : modelDir
     const current = this.#preparing
     if (current !== null) {
       if (requested !== undefined && current.variantId !== undefined && current.variantId !== requested) {
         throw new Error(`${this.#options.model.id}: ${current.variantId} is already being prepared; cancel it first`)
       }
+      if (modelDir !== undefined && requestedDir !== current.modelDir) {
+        throw new Error(`${this.#options.model.id}: another model source is already being prepared; cancel it first`)
+      }
       return current.promise
     }
     if (this.#state.phase === 'ready' || this.#state.phase === 'standby') {
-      if (requested === undefined || requested === this.#active?.variant.id) return Promise.resolve()
+      const active = this.#active
+      if (active !== null && (requested === undefined || requested === active.variant.id)) {
+        if (modelDir === undefined) return Promise.resolve()
+        if (requestedDir === active.modelDir) return Promise.resolve()
+      }
     }
     const controller = new AbortController()
-    /** @type {{ explicit: boolean, variantId: string|undefined, downloadSource: string|undefined, controller: AbortController, promise: Promise<void> }} */
+    /** @type {{ explicit: boolean, variantId: string|undefined, modelDir: string|undefined, downloadSource: string|undefined, controller: AbortController, promise: Promise<void> }} */
     const task = {
       explicit: requested !== undefined,
       variantId: requested,
+      modelDir: requestedDir,
       downloadSource: typeof options.downloadSource === 'string' && options.downloadSource !== '' ? options.downloadSource : undefined,
       controller,
       promise: Promise.resolve(),
@@ -520,7 +591,7 @@ export class LocalProvider {
 
   /**
    * Wake a worker that was reclaimed after the idle timeout.
-   * @param {{ variant: Record<string, any>, variantDir: string, vadPath: string|undefined }} active - installed layout.
+   * @param {{ variant: Record<string, any>, variantDir: string, vadPath: string|undefined, modelDir: string|undefined }} active - installed layout.
    * @returns {Promise<void>} resolves when the worker is ready again.
    */
   async #wake(active) {

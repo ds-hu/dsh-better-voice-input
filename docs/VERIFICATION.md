@@ -22,8 +22,10 @@ publishing.
   extraction / provider preparation / worker protocol (including the X-ASR `/stream/*` relay),
   both browser entries in a `vm` React harness (gesture state machine, virtual-keyboard guard,
   keyboard shortcut, live streaming client, fly-to-composer animation degradation, tabbed
-  mobile settings page), plus a cross-component test that holds the 21-provider, seven-streaming-
-  family, release-order and documentation contracts together.
+  mobile settings page including the existing-directory controls), the in-place model-directory
+  verification and source switching in the local provider, and the `/prepare` persistence and
+  forwarding in the service API, plus a cross-component test that holds the 21-provider,
+  seven-streaming-family, release-order and documentation contracts together.
 
 ## Cloud realtime streaming (v0.3)
 
@@ -76,6 +78,10 @@ passed** before `v0.1.0`:
 | firered-asr / ctc-int8 | [47617247666](https://github.com/ds-hu/dsh-better-voice-input/actions/runs/47617247666) | 开放时间早上九点至下午五点 | 2.37 s |
 | x-asr / x-asr-480ms (streaming) | [47617254289](https://github.com/ds-hu/dsh-better-voice-input/actions/runs/47617254289) | 开放时间早上九点至下午五点 | 1.17 s |
 
+The local-model smoke workflow now also hands the managed model directory back through
+`prepare({ modelDir })` and transcribes again, so the v0.4 in-place reuse path is exercised on real
+files (not only synthetic fixtures).
+
 The X-ASR row above exercised the batch path only. For v0.2 the same workflow also pushes the
 recording through `provider.bviStreaming` in 200 ms chunks (after a cancelled session) and checks
 both the cumulative partial text and the final transcript:
@@ -89,6 +95,31 @@ download was verified file by file against the pinned SHA-256 digests on each ru
 zip-archive sources for `mlt-int8` and `qwen3-1.7b-int8`). The sensevoice run that first exercised
 the download path also caught a real provisioning bug — a missing `Content-Length` header was
 treated as zero — which is fixed and covered by a unit test.
+
+## Existing model directory reuse (v0.4)
+
+This path does not need a download. CI verifies the logic with synthetic files, and the manual
+local-model smoke workflow re-prepares the freshly downloaded model directory through
+`prepare({ modelDir })` and transcribes again, so the real worker also loads files outside the
+plugin data root:
+
+| Layer | What is verified |
+| --- | --- |
+| `test/local-provision.test.mjs` | in-place verification succeeds without network; missing directory / non-directory / missing file / wrong size / wrong SHA-256 are rejected with readable messages; a required VAD asset is downloaded once into the plugin root and reused |
+| `test/local-provider.test.mjs` | imported prepare reaches `ready` with zero download hits and batch + streaming work; a bad directory publishes `failed` without a worker; managed -> imported -> `modelDir: null` switches restart the worker; repeated imports are idempotent; a relative path is rejected synchronously |
+| `test/service-api.test.mjs` | `/prepare` persists/clears the directory and forwards `modelDir: string\|null`; `/state` exposes it; a variant change clears it; bad paths answer `invalid-directory`; non-local providers answer `invalid-body` |
+| `test/service-client.test.mjs` | the local card renders the optional directory control, posts the path (or `null` when switching back), and marks the row with the local source |
+| `local-models-smoke.yml` | real download + transcribe + streaming + in-place re-prepare + transcribe on the same variant files |
+
+Manual acceptance on a machine that already has an X-ASR model directory:
+
+| Step | Expected |
+| --- | --- |
+| Models → X-ASR → “Reuse an existing model directory”, enter the absolute path, apply | preparation verifies the files and reaches ready; no new variant-size download appears |
+| Compare the plugin data directory before/after | no copy of the variant files was created |
+| Select X-ASR as the default recognizer and dictate from a remote browser | live text and the final insert work; audio only reaches the DSH host |
+| Enter a path that does not contain the pinned files and apply | the card shows a verification failure naming the path/problem; the saved path remains for correction |
+| “Switch back to the downloaded model” | the managed layout is prepared (downloading only if it is not present yet) |
 
 ## OpenAI-compatible endpoint (v0.2)
 

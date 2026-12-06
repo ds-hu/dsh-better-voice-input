@@ -288,6 +288,17 @@ ONLINE_NON_STREAMING_MAX_CHUNK_MS = 60_000
 失败：sha 不符 = 硬失败（不改文件、提示重试/换源）；大小不符 = 当作下载中断重试一次
 ```
 
+**复用已有模型目录（v0.4）**：provider 的 `prepare({ modelDir })` 允许把一个绝对目录当作变体来源：
+
+```text
+目录存在且是目录
+逐个 variant.files：<目录>/<relativePath> 存在、字节数相等、sha256 相等
+需要 VAD 的系列：共享 Silero VAD 仍校验/下载到 <dataRoot>/_shared/
+失败：发布官方 failed 状态（缺少文件 / 大小 / 摘要 / 权限），不静默回退下载
+成功：worker 直接用该目录启动；不复制、不写入、不删除用户文件
+切换变体清空 modelDir；modelDir: null 回退托管下载（文件缺失时重新下载）
+```
+
 HF per-file URL 形态（内容寻址，固定 revision 后**不可变**）：
 
 ```text

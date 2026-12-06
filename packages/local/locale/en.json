@@ -1,6 +1,6 @@
 {
   "meta": {
     "title": "More speech models · local",
-    "description": "Registers 7 local speech models that run on this machine through sherpa-onnx: SenseVoice, FunASR Nano, Qwen3-ASR, Parakeet, GigaAM, FireRedASR and X-ASR. Models download and verify on first use."
+    "description": "Registers 7 local speech models that run on this machine through sherpa-onnx: SenseVoice, FunASR Nano, Qwen3-ASR, Parakeet, GigaAM, FireRedASR and X-ASR. Models download and verify on first use, or reuse an existing local model directory in place."
   }
 }

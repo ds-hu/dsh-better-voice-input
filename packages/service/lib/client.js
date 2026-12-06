@@ -77,7 +77,7 @@ window.__ModuleLoader__.load({
       'tabs.interaction': '交互',
 
       'dependency.title': '依赖状态',
-      'dependency.ready': '官方语音识别服务已连接，可以正常使用。',
+      'dependency.ready': '官方语音识别服务已连接',
       'dependency.missing': '未检测到官方语音识别服务。请先在插件页启用官方实验性语音输入 bundle（experimental voice input）。',
       'dependency.open': '打开官方插件',
       'dependency.noProvider': '尚未注册任何识别服务。请启用本 bundle 的“更多语音识别模型 · 云端/本地”组件。',
@@ -96,7 +96,7 @@ window.__ModuleLoader__.load({
       'language.other': '{code}',
 
       'cloud.title': '云端识别服务',
-      'cloud.hint': 'API Key 只保存在本机配置文件；识别时整段录音会上传到所选服务商。',
+      'cloud.hint': '密钥只保存在本机配置；识别时录音会上传到所选服务商。',
       'cloud.empty': '未安装云端服务组件。',
       'cloud.configured': '已配置',
       'cloud.unconfigured': '未配置',
@@ -111,10 +111,10 @@ window.__ModuleLoader__.load({
       'cloud.saved': '服务设置已保存',
       'cloud.optional': '可选',
       'cloud.optionalPlaceholder': '可选，留空即可',
-      'cloud.streaming': '流式',
+      'cloud.streaming': '实时',
 
       'local.title': '本地识别模型',
-      'local.hint': '模型文件下载到 DSH 数据目录，识别时音频不会离开本机。',
+      'local.hint': '模型下载到 DSH 数据目录，或复用本机已有目录；识别不离开本机。',
       'local.empty': '未安装本地模型组件。',
       'local.variant': '模型变体',
       'local.size': '约 {size}',
@@ -127,16 +127,29 @@ window.__ModuleLoader__.load({
       'local.phase.preparingNoPercent': '准备中…',
       'local.phase.cancelled': '已取消',
       'local.phase.failed': '准备失败：{message}',
+      'local.phase.failedShort': '失败',
       'local.phase.unknown': '状态：{phase}',
       'local.download': '下载并准备',
       'local.retry': '重试',
       'local.cancel': '取消下载',
       'local.downloadSource': '下载源',
-      'local.variantHint': '切换变体后需要重新准备模型。',
+      'local.variantHint': '切换变体后需要重新准备模型',
       'local.disabled': '官方语音识别服务未启用，本地模型暂不可用。',
       'local.noProvider': '本地模型组件未启用，无法执行准备。',
-      'local.streaming': '流式',
+      'local.streaming': '实时',
       'local.installed': '已安装',
+
+      'local.modelDir.open': '复用已有模型目录',
+      'local.modelDir.hide': '收起',
+      'local.modelDir.label': '已有模型目录',
+      'local.modelDirPlaceholder': '/path/to/model-directory',
+      'local.modelDirApply': '使用此目录并准备',
+      'local.modelDirHint': '目录中需包含当前变体的全部文件；按内置 SHA-256 校验后原地使用，不复制文件。',
+      'local.modelDirActive': '正在使用本机目录：{path}',
+      'local.modelDirClear': '改回下载模型',
+      'local.modelDirShort': '本机目录',
+      'local.modelDirSaved': '已切换本机模型目录',
+      'local.modelDirCleared': '已改回下载模型',
 
       'preferences.title': '交互偏好',
       'preferences.releaseAction': '松手后',
@@ -154,7 +167,7 @@ window.__ModuleLoader__.load({
       'preferences.current': '{value} 毫秒',
       'preferences.currentPx': '{value} px',
       'preferences.streaming': '实时显示识别文字',
-      'preferences.streamingHint': '录音时在浮层实时显示累积的识别结果；所选服务不支持流式时仍使用整段识别。',
+      'preferences.streamingHint': '录音时在浮层显示累积的识别结果；不支持流式的服务仍整段识别。',
       'preferences.streamingUnsupported': '当前默认服务未声明流式能力，开启后仍会退回整段识别。',
 
       'shortcut.title': '快捷键',
@@ -197,7 +210,7 @@ window.__ModuleLoader__.load({
       'tabs.interaction': 'Interaction',
 
       'dependency.title': 'Dependency',
-      'dependency.ready': 'The official speech-to-text service is connected.',
+      'dependency.ready': 'The official speech-to-text service is connected',
       'dependency.missing': 'The official speech-to-text service is missing. Enable the official experimental voice input bundle in Plugins first.',
       'dependency.open': 'Open the official plugin',
       'dependency.noProvider': 'No recognizer is registered yet. Enable this bundle’s “More speech models · cloud/local” components.',
@@ -216,7 +229,7 @@ window.__ModuleLoader__.load({
       'language.other': '{code}',
 
       'cloud.title': 'Cloud recognizers',
-      'cloud.hint': 'API keys stay in this machine’s configuration file; the whole recording is uploaded to the selected vendor when you dictate.',
+      'cloud.hint': 'Keys stay on this machine; the recording is uploaded to the selected vendor when you dictate.',
       'cloud.empty': 'The cloud component is not installed.',
       'cloud.configured': 'Configured',
       'cloud.unconfigured': 'Not configured',
@@ -234,7 +247,7 @@ window.__ModuleLoader__.load({
       'cloud.streaming': 'Live',
 
       'local.title': 'Local models',
-      'local.hint': 'Models download into the DSH data directory; audio never leaves this machine.',
+      'local.hint': 'Models download into the DSH data directory, or reuse an existing local directory; audio never leaves this machine.',
       'local.empty': 'The local component is not installed.',
       'local.variant': 'Model variant',
       'local.size': '~{size}',
@@ -247,16 +260,29 @@ window.__ModuleLoader__.load({
       'local.phase.preparingNoPercent': 'Preparing…',
       'local.phase.cancelled': 'Cancelled',
       'local.phase.failed': 'Preparation failed: {message}',
+      'local.phase.failedShort': 'Failed',
       'local.phase.unknown': 'State: {phase}',
       'local.download': 'Download and prepare',
       'local.retry': 'Retry',
       'local.cancel': 'Cancel download',
       'local.downloadSource': 'Download source',
-      'local.variantHint': 'Switching variants requires preparing the model again.',
+      'local.variantHint': 'Switching variants requires preparing the model again',
       'local.disabled': 'The official speech-to-text service is disabled, so local models are unavailable.',
       'local.noProvider': 'The local component is not enabled, so preparation cannot run.',
       'local.streaming': 'Live',
       'local.installed': 'Installed',
+
+      'local.modelDir.open': 'Reuse an existing model directory',
+      'local.modelDir.hide': 'Hide',
+      'local.modelDir.label': 'Existing model directory',
+      'local.modelDirPlaceholder': '/path/to/model-directory',
+      'local.modelDirApply': 'Use this directory and prepare',
+      'local.modelDirHint': 'The directory must contain every file of the current variant; files are verified by SHA-256 and used in place, never copied.',
+      'local.modelDirActive': 'Using local directory: {path}',
+      'local.modelDirClear': 'Switch back to the downloaded model',
+      'local.modelDirShort': 'Local dir',
+      'local.modelDirSaved': 'Switched to the local model directory',
+      'local.modelDirCleared': 'Switched back to the downloaded model',
 
       'preferences.title': 'Composer behaviour',
       'preferences.releaseAction': 'On release',
@@ -274,7 +300,7 @@ window.__ModuleLoader__.load({
       'preferences.current': '{value} ms',
       'preferences.currentPx': '{value} px',
       'preferences.streaming': 'Show live recognition text',
-      'preferences.streamingHint': 'While recording, show the cumulative transcript in the overlay; services without streaming still use whole-recording recognition.',
+      'preferences.streamingHint': 'Show the cumulative transcript in the overlay while recording; services without live streaming still use whole-recording recognition.',
       'preferences.streamingUnsupported': 'The selected service does not declare live streaming, so whole-recording recognition is used.',
 
       'shortcut.title': 'Keyboard shortcut',
@@ -605,144 +631,153 @@ window.__ModuleLoader__.load({
     /* ================================================================ */
 
     const CSS_TEXT = [
-      // Layout: mobile-first single column; the host Plugins panel is often narrow inside a wide
-      // desktop viewport, so the form layout switches on container width (not @media).
-      '.bvi-root{container-type:inline-size;color:var(--dsw-alias-label-primary);font-family:var(--dsw-font-family);font-size:13px;line-height:1.5}',
-      '.bvi-content{display:flex;flex-direction:column;gap:16px;width:100%;max-width:560px;margin:0 auto;box-sizing:border-box}',
-      '.bvi-hint{margin:0;color:var(--dsw-alias-label-secondary);font-size:12px;line-height:1.55}',
+      // Layout: mobile-first single column inside the Plugins panel. The host panel is often a
+      // narrow column inside a wide viewport, so proportions switch on container width.
+      '.bvi-root{container-type:inline-size;color:var(--dsw-alias-label-primary);font-family:var(--dsw-font-family);font-size:13px;line-height:1.5;font-variant-numeric:tabular-nums}',
+      '.bvi-content{display:flex;flex-direction:column;gap:24px;width:100%;max-width:640px;margin:0 auto;box-sizing:border-box}',
+      '.bvi-hint{margin:0;color:var(--dsw-alias-label-secondary);font-size:12px;line-height:1.6}',
       '.bvi-break{word-break:break-all}',
-      '.bvi-error{margin:0;color:var(--dsw-alias-state-error-primary);font-size:12px}',
+      '.bvi-error{margin:0;color:var(--dsw-alias-state-error-primary);font-size:12px;line-height:1.5}',
+      '.bvi-divider{height:1px;background:var(--dsw-alias-border-l1)}',
 
-      // Dependency: a slim status row when ready, a bordered callout when missing.
+      // Dependency: one quiet status line when connected, a callout when the official service is missing.
       '.bvi-dependency{display:flex;flex-direction:column;gap:8px;min-width:0}',
-      '.bvi-callout{display:flex;flex-direction:column;gap:10px;padding:12px 14px;border:1px solid var(--dsw-alias-border-l2);border-radius:12px;background:var(--dsw-alias-card-fill)}',
-      '.bvi-status{display:flex;align-items:flex-start;gap:8px;min-width:0}',
-      '.bvi-dot{flex:0 0 auto;width:8px;height:8px;border-radius:50%;margin-top:6px}',
+      '.bvi-callout{display:flex;flex-direction:column;gap:12px;padding:16px;border:1px solid var(--dsw-alias-border-l2);border-radius:12px;background:var(--dsw-alias-bg-layer-1)}',
+      '.bvi-status{display:flex;align-items:flex-start;gap:10px;min-width:0}',
+      '.bvi-dot{flex:0 0 auto;width:6px;height:6px;border-radius:50%;margin-top:7px;background:var(--dsw-alias-label-tertiary)}',
       '.bvi-dot--ok{background:var(--dsw-alias-state-success-primary)}',
       '.bvi-dot--bad{background:var(--dsw-alias-state-error-primary)}',
-      '.bvi-status__text{display:flex;flex-wrap:wrap;gap:2px 8px;min-width:0}',
-      '.bvi-status__title{font-size:13px;font-weight:600;color:var(--dsw-alias-label-primary)}',
+      '.bvi-status__text{display:flex;flex-wrap:wrap;align-items:baseline;gap:2px 8px;min-width:0}',
+      '.bvi-status__title{font-size:12px;font-weight:500;color:var(--dsw-alias-label-secondary)}',
       '.bvi-status__sentence{font-size:12px;color:var(--dsw-alias-label-secondary)}',
       '.bvi-callout__actions{display:flex}',
       '.bvi-callout__actions .bvi-button{width:100%}',
 
-      // Tabs: three equal segments, sticky, the active one raised with a hairline.
-      '.bvi-tabbar{position:sticky;top:0;z-index:2;padding:4px 0;background:var(--dsw-alias-bg-layer-1)}',
-      '.bvi-tabbar__inner{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:4px;padding:4px;border:1px solid var(--dsw-alias-border-l1);border-radius:12px;background:var(--dsw-alias-bg-layer-2)}',
-      '.bvi-tab{display:flex;align-items:center;justify-content:center;gap:6px;min-height:40px;padding:0 6px;border:0;border-radius:9px;background:transparent;color:var(--dsw-alias-label-secondary);font:inherit;font-size:12px;font-weight:500;cursor:pointer;transition:background-color 160ms ease,color 160ms ease}',
+      // Tabs: three quiet text tabs; the active one gets a single accent underline.
+      '.bvi-tabbar{position:sticky;top:0;z-index:2;background:var(--dsw-alias-bg-layer-1);border-bottom:1px solid var(--dsw-alias-border-l1)}',
+      '.bvi-tabbar__inner{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));min-width:0}',
+      '.bvi-tab{display:flex;align-items:center;justify-content:center;min-height:44px;padding:0 8px;border:0;background:transparent;color:var(--dsw-alias-label-secondary);font:inherit;font-size:13px;font-weight:500;cursor:pointer;box-shadow:inset 0 -2px 0 transparent;transition:color 120ms ease,box-shadow 120ms ease}',
       '.bvi-tab:hover{color:var(--dsw-alias-label-primary)}',
-      '.bvi-tab[aria-selected="true"]{background:var(--dsw-alias-card-fill);color:var(--dsw-alias-label-primary);box-shadow:inset 0 0 0 1px var(--dsw-alias-border-l2),var(--dsw-shadow-lv1)}',
-      '.bvi-tab__icon{flex:0 0 auto}',
+      '.bvi-tab[aria-selected="true"]{color:var(--dsw-alias-label-primary);box-shadow:inset 0 -2px 0 var(--dsw-alias-state-business-primary)}',
       '.bvi-tab__label{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}',
-      '.bvi-panels{display:block;min-width:0}',
-      '.bvi-panel{display:flex;flex-direction:column;gap:18px;min-width:0}',
+      '.bvi-panels{display:block;min-width:0;padding-top:24px}',
+      '.bvi-panel{display:flex;flex-direction:column;gap:24px;min-width:0}',
       '.bvi-panel[hidden]{display:none}',
 
-      // Section group: heading + hint above one inset surface.
-      '.bvi-group{display:flex;flex-direction:column;gap:10px;min-width:0}',
+      // Section: heading and hint above one quiet surface. Lists keep their rows inside a single
+      // hairline surface; the expanded row steps one tone up instead of drawing a second card.
+      '.bvi-group{display:flex;flex-direction:column;gap:12px;min-width:0}',
       '.bvi-group__head{display:flex;flex-direction:column;gap:4px;min-width:0}',
-      '.bvi-group__title{margin:0;font-size:13px;font-weight:600;letter-spacing:.01em;color:var(--dsw-alias-label-primary)}',
-      '.bvi-fields{display:grid;grid-template-columns:1fr;gap:12px;min-width:0}',
+      '.bvi-group__title{margin:0;font-size:14px;font-weight:500;color:var(--dsw-alias-label-primary)}',
+      '.bvi-fields{display:grid;grid-template-columns:1fr;gap:16px;min-width:0}',
       '.bvi-fields--2{grid-template-columns:1fr}',
-
-      // Accordion rows: the master-detail list (bvi-md-list) draws as one inset group surface.
       '.bvi-md-list{margin:0;padding:0;list-style:none}',
-      '.bvi-rows{display:flex;flex-direction:column;margin:0;padding:0;list-style:none;border:1px solid var(--dsw-alias-border-l2);border-radius:12px;background:var(--dsw-alias-bg-layer-1);overflow:hidden}',
+      '.bvi-rows{display:flex;flex-direction:column;margin:0;padding:0;list-style:none;border:1px solid var(--dsw-alias-border-l1);border-radius:12px;background:var(--dsw-alias-bg-layer-1);overflow:hidden}',
       '.bvi-row-item{display:flex;flex-direction:column;min-width:0}',
       '.bvi-row-item + .bvi-row-item{border-top:1px solid var(--dsw-alias-border-l1)}',
-      '.bvi-row{display:flex;align-items:center;gap:10px;width:100%;min-height:54px;box-sizing:border-box;padding:10px 12px;border:0;background:transparent;color:inherit;font:inherit;text-align:left;cursor:pointer;transition:background-color 160ms ease}',
+      '.bvi-row{display:flex;align-items:center;gap:12px;width:100%;min-height:56px;box-sizing:border-box;padding:14px 16px;border:0;background:transparent;color:inherit;font:inherit;text-align:left;cursor:pointer;transition:background-color 120ms ease}',
       '.bvi-row:hover{background:var(--dsw-alias-interactive-bg-hover)}',
-      '.bvi-row[aria-expanded="true"]{background:var(--dsw-alias-card-fill)}',
-      '.bvi-row__body{display:flex;flex-direction:column;gap:2px;flex:1 1 auto;min-width:0}',
+      '.bvi-row[aria-expanded="true"]{background:var(--dsw-alias-bg-layer-2)}',
+      '.bvi-row__body{display:flex;flex-direction:column;gap:4px;flex:1 1 auto;min-width:0}',
       '.bvi-row__name{font-size:14px;font-weight:500;color:var(--dsw-alias-label-primary);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}',
-      '.bvi-row__meta{font-size:11.5px;color:var(--dsw-alias-label-tertiary);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}',
-      '.bvi-row__side{display:flex;align-items:center;gap:6px;flex:0 0 auto}',
-      '.bvi-chip{display:inline-block;max-width:140px;box-sizing:border-box;padding:1px 7px;border:1px solid transparent;border-radius:999px;font-size:11px;line-height:1.6;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;vertical-align:middle}',
-      '.bvi-chip--ok{background:var(--dsw-alias-state-success-tertiary);color:var(--dsw-alias-state-success-primary)}',
-      '.bvi-chip--brand{background:var(--dsw-alias-state-business-tertiary);color:var(--dsw-alias-state-business-primary)}',
-      '.bvi-chip--muted{background:var(--dsw-alias-bg-layer-2);color:var(--dsw-alias-label-secondary);border-color:var(--dsw-alias-border-l1)}',
-      '.bvi-chip--error{background:var(--dsw-alias-bg-layer-2);color:var(--dsw-alias-state-error-primary);border-color:var(--dsw-alias-state-error-secondary)}',
-      '.bvi-chevron{flex:0 0 auto;width:16px;height:16px;color:var(--dsw-alias-label-tertiary);transition:transform 180ms ease}',
+      '.bvi-row__meta{font-size:12px;color:var(--dsw-alias-label-tertiary);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}',
+      '.bvi-row__side{display:flex;align-items:center;gap:8px;flex:0 0 auto}',
+      '.bvi-state{display:inline-flex;align-items:center;gap:6px;flex:0 0 auto;color:var(--dsw-alias-label-secondary);font-size:12px;white-space:nowrap}',
+      '.bvi-state__dot{width:6px;height:6px;border-radius:50%;background:var(--dsw-alias-label-tertiary)}',
+      '.bvi-state--ok .bvi-state__dot{background:var(--dsw-alias-state-success-primary)}',
+      '.bvi-state--bad .bvi-state__dot{background:var(--dsw-alias-state-error-primary)}',
+      '.bvi-chevron{flex:0 0 auto;width:16px;height:16px;color:var(--dsw-alias-label-tertiary);transition:transform 160ms ease}',
       '.bvi-row[aria-expanded="true"] .bvi-chevron{transform:rotate(180deg)}',
-      '.bvi-detail{display:flex;flex-direction:column;gap:12px;padding:12px 12px 14px;border-top:1px solid var(--dsw-alias-border-l1);background:var(--dsw-alias-card-fill)}',
+      '.bvi-detail{display:flex;flex-direction:column;gap:16px;padding:16px;border-top:1px solid var(--dsw-alias-border-l1);background:var(--dsw-alias-bg-layer-1)}',
 
-      // Forms: stacked fields, 42px controls, 10px corners; the container query relaxes them.
-      '.bvi-field{display:flex;flex-direction:column;gap:6px;min-width:0}',
+      // Forms: one column on phones, two on wide containers; 42px controls stay touch sized.
+      '.bvi-field{display:flex;flex-direction:column;gap:8px;min-width:0}',
       '.bvi-field__head{display:flex;align-items:baseline;justify-content:space-between;gap:8px}',
-      '.bvi-field__label{font-size:12px;color:var(--dsw-alias-label-secondary)}',
+      '.bvi-field__label{font-size:12px;font-weight:500;color:var(--dsw-alias-label-secondary)}',
       '.bvi-field__note{flex:0 0 auto;font-size:11px;color:var(--dsw-alias-label-tertiary)}',
       '.bvi-field__control{display:flex;align-items:center;gap:8px;min-width:0}',
       '.bvi-field__control > .bvi-input,.bvi-field__control > .bvi-select{flex:1 1 auto;min-width:0}',
-      '.bvi-input,.bvi-select{width:100%;box-sizing:border-box;min-height:42px;padding:9px 11px;border:1px solid var(--dsw-alias-border-l2);border-radius:10px;background:var(--dsw-alias-bg-layer-2);color:var(--dsw-alias-label-primary);font:inherit;font-size:16px;line-height:1.3}',
+      '.bvi-input,.bvi-select{width:100%;box-sizing:border-box;min-height:42px;padding:10px 12px;border:1px solid var(--dsw-alias-border-l2);border-radius:10px;background:var(--dsw-alias-bg-layer-2);color:var(--dsw-alias-label-primary);font:inherit;font-size:16px;line-height:1.3}',
       '.bvi-input::placeholder{color:var(--dsw-alias-label-tertiary)}',
-      '.bvi-button{display:inline-flex;align-items:center;justify-content:center;gap:6px;box-sizing:border-box;min-height:40px;padding:0 14px;border:1px solid transparent;border-radius:10px;background:var(--dsw-alias-button-primary-fill);color:var(--dsw-alias-label-primary-inverted);font:inherit;font-size:13px;font-weight:500;line-height:1.2;text-align:center;cursor:pointer;transition:background-color 160ms ease,opacity 160ms ease}',
+      '.bvi-button{display:inline-flex;align-items:center;justify-content:center;gap:6px;box-sizing:border-box;min-height:40px;padding:0 16px;border:1px solid transparent;border-radius:10px;background:var(--dsw-alias-button-primary-fill);color:var(--dsw-alias-label-primary-inverted);font:inherit;font-size:13px;font-weight:500;line-height:1.2;text-align:center;cursor:pointer;transition:background-color 120ms ease,opacity 120ms ease}',
       '.bvi-button:hover:not(:disabled){background:var(--dsw-alias-button-primary-hover)}',
       '.bvi-button:disabled{opacity:.5;cursor:default}',
       '.bvi-button--ghost{background:transparent;border-color:var(--dsw-alias-border-l2);color:var(--dsw-alias-label-primary)}',
       '.bvi-button--ghost:hover:not(:disabled){background:var(--dsw-alias-interactive-bg-hover)}',
-      '.bvi-button--compact{min-height:42px;padding:0 10px;font-size:12px}',
+      '.bvi-button--compact{min-height:42px;padding:0 12px;font-size:12px}',
       '.bvi-link{color:var(--dsw-alias-link);font-size:12px;text-decoration:none}',
       '.bvi-link:hover{text-decoration:underline}',
+      '.bvi-link--button{display:inline-flex;align-items:center;padding:0;border:0;background:transparent;font:inherit;font-size:12px;color:var(--dsw-alias-link);cursor:pointer}',
+      '.bvi-link--button:disabled{opacity:.5;cursor:default;text-decoration:none}',
       '.bvi-form__actions{display:flex;flex-direction:column;gap:8px}',
+      '.bvi-form__actions--start{align-items:flex-start}',
       '.bvi-form__actions .bvi-button{width:100%}',
       '.bvi-form__actions .bvi-link{padding:4px 0;text-align:center}',
+      '.bvi-form__actions--start .bvi-link{text-align:left}',
 
-      // Preference rows sit on the same inset surface as the list groups.
-      '.bvi-sheet{display:flex;flex-direction:column;border:1px solid var(--dsw-alias-border-l2);border-radius:12px;background:var(--dsw-alias-bg-layer-1);overflow:hidden}',
-      '.bvi-sheet__row{display:flex;flex-direction:column;gap:8px;padding:12px 14px;min-width:0}',
+      // Existing-model directory: an optional, secondary source below the primary form.
+      '.bvi-dir{display:flex;flex-direction:column;gap:12px;min-width:0}',
+      '.bvi-dir__head{display:flex;align-items:center;justify-content:space-between;gap:12px;min-width:0}',
+      '.bvi-dir__control{display:flex;flex-direction:column;align-items:stretch;gap:8px;min-width:0}',
+
+      // Preference sheets: one surface per group, rows separated by hairlines.
+      '.bvi-sheet{display:flex;flex-direction:column;border:1px solid var(--dsw-alias-border-l1);border-radius:12px;background:var(--dsw-alias-bg-layer-1);overflow:hidden}',
+      '.bvi-sheet__row{display:flex;flex-direction:column;gap:12px;padding:16px;min-width:0}',
       '.bvi-sheet__row + .bvi-sheet__row{border-top:1px solid var(--dsw-alias-border-l1)}',
-      '.bvi-sheet__row--between{flex-direction:row;align-items:center;justify-content:space-between;gap:10px}',
+      '.bvi-sheet__row--between{flex-direction:row;align-items:center;justify-content:space-between;gap:16px}',
       '.bvi-seg{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:4px;padding:4px;border:1px solid var(--dsw-alias-border-l1);border-radius:10px;background:var(--dsw-alias-bg-layer-2)}',
-      '.bvi-seg__option{display:flex;align-items:center;justify-content:center;min-height:40px;border-radius:8px;color:var(--dsw-alias-label-secondary);font-size:12px;cursor:pointer}',
+      '.bvi-seg__option{display:flex;align-items:center;justify-content:center;min-height:40px;border-radius:6px;color:var(--dsw-alias-label-secondary);font-size:12px;cursor:pointer;transition:background-color 120ms ease,color 120ms ease}',
       '.bvi-seg__option--active{background:var(--dsw-alias-card-fill);color:var(--dsw-alias-label-primary);box-shadow:inset 0 0 0 1px var(--dsw-alias-border-l2)}',
       '.bvi-seg__option:focus-within{outline:var(--dsw-focus-ring-width) solid var(--dsw-focus-ring-color, var(--dsw-alias-state-business-primary));outline-offset:2px}',
-      '.bvi-range{width:100%;min-height:28px;box-sizing:border-box;accent-color:var(--dsw-alias-state-business-primary)}',
-      '.bvi-range__value{flex:0 0 auto;min-width:64px;padding:2px 8px;border-radius:999px;background:var(--dsw-alias-bg-layer-2);color:var(--dsw-alias-label-secondary);font-size:11px;text-align:center}',
+      '.bvi-range{width:100%;min-height:24px;box-sizing:border-box;accent-color:var(--dsw-alias-state-business-primary)}',
+      '.bvi-range__value{flex:0 0 auto;color:var(--dsw-alias-label-secondary);font-size:12px}',
       '.bvi-visually-hidden{position:absolute;width:1px;height:1px;margin:-1px;padding:0;border:0;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}',
       '.bvi-switch{display:flex;align-items:flex-start;gap:12px;position:relative;cursor:pointer}',
-      '.bvi-switch__track{position:relative;flex:0 0 auto;width:44px;height:26px;border:1px solid var(--dsw-alias-border-l2);border-radius:999px;background:var(--dsw-alias-bg-layer-2);transition:background-color 160ms ease,border-color 160ms ease}',
-      '.bvi-switch__thumb{position:absolute;top:2px;left:2px;width:20px;height:20px;border-radius:50%;background:var(--dsw-alias-label-tertiary);transition:transform 160ms ease,background-color 160ms ease}',
+      '.bvi-switch__track{position:relative;flex:0 0 auto;width:44px;height:26px;border:1px solid var(--dsw-alias-border-l2);border-radius:13px;background:var(--dsw-alias-bg-layer-2);transition:background-color 120ms ease,border-color 120ms ease}',
+      '.bvi-switch__thumb{position:absolute;top:3px;left:3px;width:18px;height:18px;border-radius:50%;background:var(--dsw-alias-label-tertiary);transition:transform 120ms ease,background-color 120ms ease}',
       '.bvi-switch__input:checked + .bvi-switch__track{background:var(--dsw-alias-state-business-primary);border-color:var(--dsw-alias-state-business-primary)}',
       '.bvi-switch__input:checked + .bvi-switch__track .bvi-switch__thumb{transform:translateX(18px);background:var(--dsw-alias-label-on-color)}',
       '.bvi-switch__input:focus-visible + .bvi-switch__track{outline:var(--dsw-focus-ring-width) solid var(--dsw-focus-ring-color, var(--dsw-alias-state-business-primary));outline-offset:2px}',
       '.bvi-switch__input:disabled + .bvi-switch__track{opacity:.5}',
-      '.bvi-switch__text{display:flex;flex-direction:column;gap:2px;min-width:0}',
+      '.bvi-switch__text{display:flex;flex-direction:column;gap:4px;min-width:0}',
       '.bvi-switch__label{font-size:13px;color:var(--dsw-alias-label-primary)}',
-      '.bvi-switch__hint{font-size:11.5px;color:var(--dsw-alias-label-tertiary);line-height:1.45}',
+      '.bvi-switch__hint{font-size:12px;color:var(--dsw-alias-label-tertiary);line-height:1.5}',
       '.bvi-switch__hint--warn{color:var(--dsw-alias-state-warn-label)}',
 
-      // Shortcut recorder: one kbd-styled label plus the record button.
-      '.bvi-shortcut{display:flex;align-items:center;gap:10px;flex-wrap:wrap;min-width:0}',
-      '.bvi-kbd{flex:1 1 auto;min-width:0;box-sizing:border-box;padding:6px 10px;border:1px solid var(--dsw-alias-border-l2);border-radius:8px;background:var(--dsw-alias-bg-layer-2);color:var(--dsw-alias-label-primary);font-family:var(--dsw-font-mono,ui-monospace,SFMono-Regular,Menlo,monospace);font-size:12px;font-weight:500;line-height:1.4;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}',
+      // Shortcut: one keycap label plus the recorder button.
+      '.bvi-shortcut{display:flex;align-items:center;gap:12px;flex-wrap:wrap;min-width:0}',
+      '.bvi-kbd{flex:1 1 auto;min-width:0;box-sizing:border-box;padding:6px 12px;border:1px solid var(--dsw-alias-border-l2);border-radius:8px;background:var(--dsw-alias-bg-layer-2);color:var(--dsw-alias-label-primary);font-family:var(--dsw-font-mono,ui-monospace,SFMono-Regular,Menlo,monospace);font-size:12px;font-weight:500;line-height:1.4;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}',
       '.bvi-shortcut .bvi-button{flex:0 0 auto}',
-      '.bvi-progress{display:flex;align-items:center;gap:8px}',
-      '.bvi-progress__track{flex:1 1 auto;height:6px;border-radius:999px;background:var(--dsw-alias-bg-layer-2);overflow:hidden}',
-      '.bvi-progress__fill{height:100%;background:var(--dsw-alias-state-business-primary);transition:width 200ms ease}',
-      '.bvi-progress__label{flex:0 0 auto;min-width:36px;text-align:right;color:var(--dsw-alias-label-secondary);font-size:11px}',
-      '.bvi-notice{display:flex;align-items:center;gap:8px;flex-wrap:wrap;padding:10px 12px;border-radius:10px;background:var(--dsw-alias-card-fill);font-size:12px}',
+      '.bvi-progress{display:flex;align-items:center;gap:12px}',
+      '.bvi-progress__track{flex:1 1 auto;height:6px;border-radius:3px;background:var(--dsw-alias-bg-layer-2);overflow:hidden}',
+      '.bvi-progress__fill{width:100%;height:100%;background:var(--dsw-alias-state-business-primary);transform-origin:left center;transition:transform 160ms ease}',
+      '.bvi-progress__label{flex:0 0 auto;min-width:36px;text-align:right;color:var(--dsw-alias-label-secondary);font-size:12px}',
+      '.bvi-notice{display:flex;align-items:center;gap:8px;flex-wrap:wrap;padding:12px 16px;border:1px solid var(--dsw-alias-border-l1);border-radius:10px;background:var(--dsw-alias-bg-layer-1);font-size:12px}',
       '.bvi-notice--ok{color:var(--dsw-alias-state-success-primary)}',
       '.bvi-notice--error{color:var(--dsw-alias-state-error-primary)}',
       '.bvi-notice .bvi-button{flex:0 0 auto}',
 
-      // Notes: a collapsed <details> so the static explanation stays out of the way.
-      '.bvi-notes{border:1px solid var(--dsw-alias-border-l1);border-radius:12px;background:var(--dsw-alias-bg-layer-1);overflow:hidden}',
-      '.bvi-notes__summary{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:12px 14px;font-size:13px;font-weight:600;color:var(--dsw-alias-label-primary);list-style:none;cursor:pointer}',
+      // Notes: a collapsed <details> keeps the static explanation out of the way.
+      '.bvi-notes{border:1px solid var(--dsw-alias-border-l1);border-radius:12px;background:transparent;overflow:hidden}',
+      '.bvi-notes__summary{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:14px 16px;font-size:13px;font-weight:500;color:var(--dsw-alias-label-primary);list-style:none;cursor:pointer}',
       '.bvi-notes__summary::-webkit-details-marker{display:none}',
-      '.bvi-notes__body{display:flex;flex-direction:column;gap:8px;padding:12px 14px 14px;border-top:1px solid var(--dsw-alias-border-l1)}',
+      '.bvi-notes__body{display:flex;flex-direction:column;gap:8px;padding:16px;border-top:1px solid var(--dsw-alias-border-l1)}',
       '.bvi-notes[open] .bvi-chevron{transform:rotate(180deg)}',
       '.bvi-summary{color:var(--dsw-alias-label-secondary)}',
 
       // Focus rings on every locally built control.
       '.bvi-root button:focus-visible,.bvi-root a:focus-visible,.bvi-root input:focus-visible,.bvi-root select:focus-visible,.bvi-root summary:focus-visible{outline:var(--dsw-focus-ring-width) solid var(--dsw-focus-ring-color, var(--dsw-alias-state-business-primary));outline-offset:2px}',
 
-      // Wide container: two-column fields, denser inputs, inline action row.
+      // Wide container: two-column fields, denser inputs, inline action rows.
       '@container (min-width:560px){',
       '.bvi-fields--2{grid-template-columns:repeat(2,minmax(0,1fr))}',
       '.bvi-input,.bvi-select{min-height:40px;font-size:14px}',
       '.bvi-form__actions{flex-direction:row;align-items:center;justify-content:flex-end;gap:12px}',
       '.bvi-form__actions .bvi-button{width:auto;min-width:112px}',
       '.bvi-form__actions .bvi-link{text-align:left}',
-      '.bvi-tab{font-size:13px}',
+      '.bvi-form__actions--start{justify-content:flex-start}',
+      '.bvi-dir__control{flex-direction:row;align-items:center}',
+      '.bvi-dir__control > .bvi-input{flex:1 1 auto}',
       '}',
 
       '@media (prefers-reduced-motion:reduce){',
@@ -923,50 +958,6 @@ window.__ModuleLoader__.load({
       );
     }
 
-    /**
-     * @param {{ name: 'services'|'models'|'interaction' }} props - which tab the icon belongs to.
-     * @returns {any} 16px line icon.
-     */
-    function TabIcon(props) {
-      const common = {
-        className: 'bvi-tab__icon',
-        width: 16,
-        height: 16,
-        viewBox: '0 0 16 16',
-        fill: 'none',
-        stroke: 'currentColor',
-        strokeWidth: 1.4,
-        strokeLinecap: 'round',
-        strokeLinejoin: 'round',
-        'aria-hidden': 'true',
-        focusable: 'false',
-      };
-      if (props.name === 'services') {
-        return h(
-          'svg',
-          common,
-          h('circle', { cx: 8, cy: 8, r: 5.4 }),
-          h('path', { d: 'M2.6 8h10.8M8 2.6c1.7 1.5 2.6 3.3 2.6 5.4S9.7 11.9 8 13.4C6.3 11.9 5.4 10.1 5.4 8S6.3 4.1 8 2.6Z' }),
-        );
-      }
-      if (props.name === 'models') {
-        return h(
-          'svg',
-          common,
-          h('rect', { x: 4.6, y: 4.6, width: 6.8, height: 6.8, rx: 1.6 }),
-          h('path', { d: 'M6.4 1.8v2.8M9.6 1.8v2.8M6.4 11.4v2.8M9.6 11.4v2.8M1.8 6.4h2.8M1.8 9.6h2.8M11.4 6.4h2.8M11.4 9.6h2.8' }),
-        );
-      }
-      return h(
-        'svg',
-        common,
-        h('path', { d: 'M2.8 4.6h10.4M2.8 8h10.4M2.8 11.4h10.4' }),
-        h('circle', { cx: 6.2, cy: 4.6, r: 1.5 }),
-        h('circle', { cx: 10, cy: 8, r: 1.5 }),
-        h('circle', { cx: 5.4, cy: 11.4, r: 1.5 }),
-      );
-    }
-
     /** @returns {any} chevron that rotates while its row is expanded. */
     function ChevronIcon() {
       return h(
@@ -1072,7 +1063,6 @@ window.__ModuleLoader__.load({
                 },
                 onClick: () => onChange(tab.id),
               },
-              h(TabIcon, { name: tab.id }),
               h('span', { className: 'bvi-tab__label' }, translateFn(tab.labelKey)),
             ),
           ),
@@ -1402,7 +1392,11 @@ window.__ModuleLoader__.load({
           cloud.map((provider) => {
             const active = selected !== undefined && provider.id === selected.id;
             const open = active && expanded;
-            const meta = languageSummary(provider.languages, translateFn);
+            const metaParts = [];
+            const languages = languageSummary(provider.languages, translateFn);
+            if (languages !== '') metaParts.push(languages);
+            if (provider.streaming === true) metaParts.push(translateFn('cloud.streaming'));
+            const meta = metaParts.join(' · ');
             return h(
               'li',
               { key: provider.id, className: 'bvi-row-item' },
@@ -1427,10 +1421,10 @@ window.__ModuleLoader__.load({
                 h(
                   'span',
                   { className: 'bvi-row__side' },
-                  provider.streaming === true ? h('span', { className: 'bvi-chip bvi-chip--brand' }, translateFn('cloud.streaming')) : null,
                   h(
                     'span',
-                    { className: 'bvi-chip ' + (provider.configured ? 'bvi-chip--ok' : 'bvi-chip--muted') },
+                    { className: 'bvi-state ' + (provider.configured ? 'bvi-state--ok' : '') },
+                    h('span', { className: 'bvi-state__dot', 'aria-hidden': 'true' }),
                     provider.configured ? translateFn('cloud.configured') : translateFn('cloud.unconfigured'),
                   ),
                 ),
@@ -1446,24 +1440,32 @@ window.__ModuleLoader__.load({
     }
 
     /**
-     * @param {{ model: any, t: Function, busy: string, onVariant: Function, onPrepare: Function, onCancel: Function, providerRegistered: boolean, speechReady: boolean }} props - one local model.
+     * @param {{ model: any, t: Function, busy: string, onVariant: Function, onPrepare: Function, onCancel: Function, onImportDir: Function, onClearDir: Function, providerRegistered: boolean, speechReady: boolean }} props - one local model.
      * @returns {any} local model form shown inside the expanded row.
      */
     function LocalCard(props) {
-      const { model, busy, onVariant, onPrepare, onCancel, providerRegistered, speechReady } = props;
+      const { model, busy, onVariant, onPrepare, onCancel, onImportDir, onClearDir, providerRegistered, speechReady } = props;
       const translateFn = props.t;
       const variants = Array.isArray(model.variants) ? model.variants : [];
       const install = model.install !== null && typeof model.install === 'object' ? model.install : { phase: 'unprepared' };
       const cardBusy = busy === 'local:' + model.id || install.phase === PREPARING_PHASE;
       const downloadSources = Array.isArray(model.downloadSources) ? model.downloadSources : [];
+      const savedDir = typeof model.modelDir === 'string' ? model.modelDir : '';
       const [downloadSource, setDownloadSource] = useState(downloadSources.length > 0 ? downloadSources[0] : '');
+      const [dirOpen, setDirOpen] = useState(savedDir !== '');
+      const [dirDraft, setDirDraft] = useState(savedDir);
+      useEffect(() => {
+        setDirDraft(savedDir);
+        if (savedDir !== '') setDirOpen(true);
+      }, [savedDir]);
       useEffect(() => {
         if (downloadSources.length > 0 && !downloadSources.includes(downloadSource)) setDownloadSource(downloadSources[0]);
       }, [downloadSources, downloadSource]);
       const estimate = estimateText(model.setupEstimate, translateFn);
       const preparing = install.phase === PREPARING_PHASE;
       const needsInstall = install.phase === 'unprepared' || install.phase === 'cancelled' || install.phase === 'failed';
-      const variantField = variants.length > 0
+      const dirEnabled = providerRegistered && speechReady && !cardBusy;
+      const variantField = variants.length > 1
         ? h(
             'div',
             { className: 'bvi-field' },
@@ -1514,6 +1516,88 @@ window.__ModuleLoader__.load({
           : needsInstall && !providerRegistered
             ? translateFn('local.noProvider')
             : '';
+      const dirField = variants.length > 0
+        ? h(
+            'div',
+            { className: 'bvi-dir', 'data-bvi': 'local-model-dir-block' },
+            h(
+              'div',
+              { className: 'bvi-dir__head' },
+              h('label', { className: 'bvi-field__label', htmlFor: 'bvi-local-model-dir-' + model.id }, translateFn('local.modelDir.label')),
+              savedDir !== ''
+                ? h(
+                    'button',
+                    {
+                      type: 'button',
+                      className: 'bvi-link bvi-link--button',
+                      'data-bvi': 'local-model-dir-clear',
+                      disabled: cardBusy,
+                      onClick: () => void onClearDir(model.id),
+                    },
+                    translateFn('local.modelDirClear'),
+                  )
+                : h(
+                    'button',
+                    { type: 'button', className: 'bvi-link bvi-link--button', onClick: () => setDirOpen(false) },
+                    translateFn('local.modelDir.hide'),
+                  ),
+            ),
+            h(
+              'div',
+              { className: 'bvi-dir__control' },
+              h('input', {
+                id: 'bvi-local-model-dir-' + model.id,
+                className: 'bvi-input',
+                type: 'text',
+                'data-bvi': 'local-model-dir',
+                value: dirDraft,
+                placeholder: translateFn('local.modelDirPlaceholder'),
+                disabled: !dirEnabled,
+                autoComplete: 'off',
+                spellCheck: false,
+                onChange: (event) => setDirDraft(event.target.value),
+              }),
+              h(
+                'button',
+                {
+                  type: 'button',
+                  className: 'bvi-button bvi-button--ghost bvi-button--compact',
+                  'data-bvi': 'local-model-dir-apply',
+                  disabled: !dirEnabled || dirDraft.trim() === '',
+                  onClick: () => void onImportDir(model.id, dirDraft.trim()),
+                },
+                translateFn('local.modelDirApply'),
+              ),
+            ),
+            h('p', { className: 'bvi-hint bvi-break' }, translateFn('local.modelDirHint')),
+            savedDir !== ''
+              ? h(
+                  'p',
+                  { className: 'bvi-hint bvi-break', 'data-bvi': 'local-model-dir-active' },
+                  translateFn('local.modelDirActive', { path: savedDir }),
+                )
+              : null,
+          )
+        : null;
+      const dirArea = dirField === null
+        ? null
+        : dirOpen || savedDir !== ''
+          ? h('div', { className: 'bvi-dir' }, h('div', { className: 'bvi-divider' }), dirField)
+          : h(
+              'div',
+              { className: 'bvi-form__actions bvi-form__actions--start' },
+              h(
+                'button',
+                {
+                  type: 'button',
+                  className: 'bvi-link bvi-link--button',
+                  'data-bvi': 'local-model-dir-open',
+                  disabled: !dirEnabled,
+                  onClick: () => setDirOpen(true),
+                },
+                translateFn('local.modelDir.open'),
+              ),
+            );
       const action = preparing
         ? h(
             'button',
@@ -1543,7 +1627,7 @@ window.__ModuleLoader__.load({
         'div',
         { className: 'bvi-detail', id: 'bvi-local-detail-' + model.id, 'data-bvi': 'local-card', 'data-provider': model.id },
         variantField !== null || sourceField !== null ? h('div', { className: 'bvi-fields' }, variantField, sourceField) : null,
-        variants.length > 0 ? h('p', { className: 'bvi-hint' }, translateFn('local.variantHint')) : null,
+        variants.length > 1 ? h('p', { className: 'bvi-hint' }, translateFn('local.variantHint')) : null,
         estimate !== '' ? h('p', { className: 'bvi-hint' }, estimate) : null,
         install.phase === 'failed' ? h('p', { className: 'bvi-error' }, phaseText(install, translateFn)) : null,
         preparing && typeof install.progress === 'number'
@@ -1557,21 +1641,22 @@ window.__ModuleLoader__.load({
                 'aria-valuemax': 100,
                 'aria-valuenow': install.progress,
               },
-              h('div', { className: 'bvi-progress__track' }, h('div', { className: 'bvi-progress__fill', style: { width: install.progress + '%' } })),
+              h('div', { className: 'bvi-progress__track' }, h('div', { className: 'bvi-progress__fill', style: { transform: 'scaleX(' + install.progress / 100 + ')' } })),
               h('span', { className: 'bvi-progress__label' }, install.progress + '%'),
             )
           : null,
         hintText !== '' ? h('p', { className: 'bvi-hint' }, hintText) : null,
+        dirArea,
         action !== null ? h('div', { className: 'bvi-form__actions' }, action) : null,
       );
     }
 
     /**
-     * @param {{ state: any, t: Function, busy: string, onVariant: Function, onPrepare: Function, onCancel: Function }} props - local section facts.
+     * @param {{ state: any, t: Function, busy: string, onVariant: Function, onPrepare: Function, onCancel: Function, onImportDir: Function, onClearDir: Function }} props - local section facts.
      * @returns {any} local-model section: one accordion row per model, only the open one renders its form.
      */
     function LocalSection(props) {
-      const { state, busy, onVariant, onPrepare, onCancel } = props;
+      const { state, busy, onVariant, onPrepare, onCancel, onImportDir, onClearDir } = props;
       const translateFn = props.t;
       const local = Array.isArray(state.local) ? state.local : [];
       const speechReady = Boolean(state.dependency && state.dependency.speechToText);
@@ -1627,10 +1712,25 @@ window.__ModuleLoader__.load({
             const variants = Array.isArray(model.variants) ? model.variants : [];
             const variant = variants.find((entry) => entry.id === model.variant);
             const metaParts = [];
-            if (variant !== undefined) metaParts.push(localize(variant.label));
-            if (variant !== undefined && typeof variant.bytes === 'number') metaParts.push(translateFn('local.size', { size: formatBytes(variant.bytes) }));
-            if (metaParts.length === 0) metaParts.push(languageSummary(model.languages, translateFn));
+            if (variant !== undefined) {
+              metaParts.push(localize(variant.label));
+              if (typeof variant.bytes === 'number') metaParts.push(translateFn('local.size', { size: formatBytes(variant.bytes) }));
+            } else {
+              const languages = languageSummary(model.languages, translateFn);
+              if (languages !== '') metaParts.push(languages);
+            }
+            if (model.streaming === true) metaParts.push(translateFn('local.streaming'));
+            if (typeof model.modelDir === 'string' && model.modelDir !== '') metaParts.push(translateFn('local.modelDirShort'));
             const meta = metaParts.filter((part) => part !== '').join(' · ');
+            const failed = install.phase === 'failed';
+            const statusLabel = installed
+              ? translateFn('local.installed')
+              : failed
+                ? translateFn('local.phase.failedShort')
+                : install.phase === 'cancelled'
+                  ? translateFn('local.phase.cancelled')
+                  : translateFn('local.phase.unprepared');
+            const statusClass = installed ? 'bvi-state--ok' : failed ? 'bvi-state--bad' : '';
             return h(
               'li',
               { key: model.id, className: 'bvi-row-item' },
@@ -1655,11 +1755,11 @@ window.__ModuleLoader__.load({
                 h(
                   'span',
                   { className: 'bvi-row__side' },
-                  model.streaming === true ? h('span', { className: 'bvi-chip bvi-chip--brand' }, translateFn('local.streaming')) : null,
                   h(
                     'span',
-                    { className: 'bvi-chip ' + (installed ? 'bvi-chip--ok' : install.phase === 'failed' ? 'bvi-chip--error' : 'bvi-chip--muted') },
-                    installed ? translateFn('local.installed') : phaseText(install, translateFn),
+                    { className: 'bvi-state ' + statusClass },
+                    h('span', { className: 'bvi-state__dot', 'aria-hidden': 'true' }),
+                    statusLabel,
                   ),
                 ),
                 h(ChevronIcon),
@@ -1672,6 +1772,8 @@ window.__ModuleLoader__.load({
                     onVariant,
                     onPrepare,
                     onCancel,
+                    onImportDir,
+                    onClearDir,
                     providerRegistered: registered.has(selected.id),
                     speechReady,
                   })
@@ -2107,6 +2209,14 @@ window.__ModuleLoader__.load({
         (providerId) => run('local:' + providerId, () => servicePost('/cancel-preparation', { providerId }), 'saved'),
         [run],
       );
+      const onImportDir = useCallback(
+        (providerId, modelDir) => run('local:' + providerId, () => servicePost('/prepare', { providerId, modelDir }), 'local.modelDirSaved'),
+        [run],
+      );
+      const onClearDir = useCallback(
+        (providerId) => run('local:' + providerId, () => servicePost('/prepare', { providerId, modelDir: null }), 'local.modelDirCleared'),
+        [run],
+      );
       const onSavePreferences = useCallback(
         (patch) => run('preferences', () => servicePost('/preferences', patch), 'preferences.saved'),
         [run],
@@ -2186,7 +2296,7 @@ window.__ModuleLoader__.load({
             h(
               SettingsPanel,
               { id: 'models', active: tab === 'models' },
-              h(LocalSection, { state, t: translateFn, busy, onVariant, onPrepare, onCancel }),
+              h(LocalSection, { state, t: translateFn, busy, onVariant, onPrepare, onCancel, onImportDir, onClearDir }),
             ),
             h(
               SettingsPanel,
