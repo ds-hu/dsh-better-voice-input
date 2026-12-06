@@ -374,6 +374,11 @@ function mapSpeechFailure(error) {
   if (error instanceof Error && error.name === 'AbortError') {
     return new ApiError(408, 'cancelled', 'transcription cancelled', { cause: error })
   }
+  if (error instanceof ProviderError) {
+    // Cloud adapters throw ProviderError: surface its taxonomy instead of a generic selection error.
+    const payload = toErrorPayload(error)
+    return new ApiError(payload.status, payload.body.code, payload.body.message, { cause: error })
+  }
   const message = messageOf(error)
   if (/is unavailable/iu.test(message)) return new ApiError(400, 'provider-unavailable', bounded(message), { cause: error })
   if (/does not support language/iu.test(message)) {

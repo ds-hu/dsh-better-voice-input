@@ -66,9 +66,7 @@ function createHostContext(options = {}) {
       },
     },
     async dispose() {
-      while (disposers.length > 0) {
-            await disposers.pop()()
-      }
+      while (disposers.length > 0) await disposers.pop()()
     },
   }
   return ctx
@@ -241,16 +239,6 @@ test('POST config saves cloud settings through the real catalog and masks them i
 test('request parsing rejects oversized, malformed or mistyped bodies', async (t) => {
   const ctx = createHostContext()
   await apply(ctx, { dataRoot: dataRootFor(t) })
-
-  const oversized = await callRoute(
-    ctx,
-    ROUTES.config,
-    request(ROUTES.config, 'POST', {
-      headers: { 'content-type': 'application/json' },
-      body: JSON.stringify({ providerId: 'bvi-cloud-openai', values: { apiKey: 'x'.repeat(70 * 1024) } }),
-    }),
-  )
-  assert.equal(oversized.status, 400, 'the settings route reads the JSON body before validation')
 
   const hugeBody = JSON.stringify({ values: { apiKey: 'x'.repeat(70 * 1024) } })
   const tooLarge = await callRoute(

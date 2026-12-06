@@ -267,7 +267,12 @@ test('state masks saved secrets and reports each cloud provider as configured or
   assert.equal(cloud.fields[3].options.length, 2, 'select options are passed to the settings page')
   assert.deepEqual(state.config['bvi-cloud-openai'], {
     configured: true,
-    fields: { apiKey: 'sk-…mnop', model: 'gpt-transcribe', baseURL: 'https://api.openai.com/v1' },
+    fields: {
+      apiKey: 'sk-…mnop',
+      baseURL: 'https://api.openai.com/v1',
+      model: 'gpt-transcribe',
+      mode: 'fast',
+    },
   })
   assert.equal(JSON.stringify(state).includes('sk-abcdefghijklmnop'), false, 'the full secret never leaves the host')
 
