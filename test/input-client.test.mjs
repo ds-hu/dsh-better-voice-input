@@ -547,6 +547,79 @@ test('streaming client: start carries the selection, chunks are binary PCM and p
   assert.equal(session.bytesSent, 320)
 })
 
+test('streaming client: audio captured before /stream/start resolves is still relayed', async () => {
+  let releaseStart
+  const fetchImpl = async (url, init = {}) => {
+    const target = String(url)
+    if (target.endsWith('/stream/start')) {
+      await new Promise((resolve) => { releaseStart = resolve })
+      return jsonResponse({ ok: true, sessionId: 'sess-early', sampleRate: 16000 })
+    }
+    if (target.includes('/stream/chunk?')) return jsonResponse({ ok: true, partial: '早' })
+    if (target.includes('/stream/finish')) return jsonResponse({ ok: true, text: '早', audioSeconds: 0.2, inferenceSeconds: 0.1 })
+    throw new Error('unexpected streaming url ' + target)
+  }
+  const session = new bvi.StreamingSession({ fetchImpl })
+  const opening = session.start()
+  session.enqueuePcm(new Uint8Array(320))
+  session.enqueuePcm(new Uint8Array(160))
+  assert.equal(await session.flush(), null, 'nothing can be sent before the session exists')
+  releaseStart()
+  await opening
+  assert.equal(session.pendingBytes, 480, 'pre-start audio stays buffered')
+  assert.equal(await session.flush(), '早')
+  assert.equal(session.pendingBytes, 0)
+})
+
+test('streaming client: a fast release waits for /stream/start and still finishes the take', async () => {
+  let releaseStart
+  const calls = []
+  const fetchImpl = async (url, init = {}) => {
+    const target = String(url)
+    calls.push(target)
+    if (target.endsWith('/stream/start')) {
+      await new Promise((resolve) => { releaseStart = resolve })
+      return jsonResponse({ ok: true, sessionId: 'sess-race', sampleRate: 16000 })
+    }
+    if (target.includes('/stream/chunk?')) return jsonResponse({ ok: true, partial: '好的' })
+    if (target.includes('/stream/finish')) return jsonResponse({ ok: true, text: '好的', audioSeconds: 0.2, inferenceSeconds: 0.1 })
+    throw new Error('unexpected streaming url ' + target)
+  }
+  const session = new bvi.StreamingSession({ fetchImpl })
+  const opening = session.start()
+  session.enqueuePcm(new Uint8Array(480))
+  const finishing = session.finish()
+  releaseStart()
+  await opening
+  const payload = await finishing
+  assert.equal(payload.text, '好的')
+  const chunk = calls.find((target) => target.includes('/stream/chunk?'))
+  assert.ok(chunk, 'buffered audio must be flushed before finish')
+})
+
+test('streaming client: cancelling while /stream/start is in flight closes the host session', async () => {
+  let releaseStart
+  const calls = []
+  const fetchImpl = async (url, init = {}) => {
+    const target = String(url)
+    calls.push(target)
+    if (target.endsWith('/stream/start')) {
+      await new Promise((resolve) => { releaseStart = resolve })
+      return jsonResponse({ ok: true, sessionId: 'sess-late', sampleRate: 16000 })
+    }
+    if (target.includes('/stream/cancel')) return jsonResponse({ ok: true })
+    throw new Error('unexpected streaming url ' + target)
+  }
+  const session = new bvi.StreamingSession({ fetchImpl })
+  const opening = session.start()
+  const cancelling = session.cancel()
+  releaseStart()
+  await opening
+  await cancelling
+  assert.ok(calls.some((target) => target.includes('/stream/cancel?session=sess-late')))
+  assert.equal(session.pendingBytes, 0)
+})
+
 test('streaming client: chunk requests never overlap and finish flushes the tail', async () => {
   const calls = []
   /** @type {Array<() => void>} */

@@ -1094,6 +1094,7 @@ window.__ModuleLoader__.load({
         this.sessionId = null;
         this.sampleRate = null;
         this.pending = new Uint8Array(0);
+        this.opening = null;
         this.flushing = null;
         this.failed = false;
         this.cancelled = false;
@@ -1108,8 +1109,14 @@ window.__ModuleLoader__.load({
         return this.pending.length;
       }
 
-      /** @returns {Promise<any>} open the relay session and remember its id. */
-      async start() {
+      /** @returns {Promise<any>} open the relay session once; later calls share the same promise. */
+      start() {
+        if (this.opening === null) this.opening = this.open();
+        return this.opening;
+      }
+
+      /** @returns {Promise<any>} the actual `/stream/start` request. */
+      async open() {
         const body = {};
         if (this.providerId) body.providerId = this.providerId;
         if (this.language) body.language = this.language;
@@ -1128,10 +1135,14 @@ window.__ModuleLoader__.load({
         return payload;
       }
 
-      /** Buffer one PCM16LE chunk for the next flush. */
+      /**
+       * Buffer one PCM16LE chunk for the next flush. Buffering starts as soon as capture
+       * starts, so audio spoken while `/stream/start` is still opening (a cold local model can
+       * take a moment to wake) is not lost: once the session id arrives, `flush()` sends it.
+       */
       enqueuePcm(pcm) {
         if (this.failed || this.cancelled || this.finished) return;
-        if (!this.sessionId || !pcm || pcm.byteLength < 2) return;
+        if (!pcm || pcm.byteLength < 2) return;
         this.pending = concatBytes([this.pending, pcm]);
       }
 
@@ -1193,6 +1204,9 @@ window.__ModuleLoader__.load({
        */
       async finish() {
         if (this.cancelled) throw new ServiceError('cancelled', 'The streaming session was cancelled');
+        // A fast release can reach finish() while `/stream/start` is still in flight; waiting
+        // here keeps the whole take (including the buffered pre-start audio) in the relay.
+        if (this.opening !== null) await this.opening;
         await this.flushAll();
         if (this.failed) throw this.lastError || new ServiceError('stream-failed', 'The streaming session failed');
         if (this.finished) return { ok: true, text: this.lastPartial };
@@ -1212,6 +1226,14 @@ window.__ModuleLoader__.load({
         if (this.cancelled) return;
         this.cancelled = true;
         this.pending = new Uint8Array(0);
+        // Cancelling while `/stream/start` is in flight must still close the host session.
+        if (this.opening !== null) {
+          try {
+            await this.opening;
+          } catch {
+            return;
+          }
+        }
         const sessionId = this.sessionId;
         if (!sessionId || this.finished) return;
         try {
@@ -1741,7 +1763,9 @@ window.__ModuleLoader__.load({
           showToast(t('feedback.streamFallback'));
           return true;
         }
-        if (controller.disposed) return true;
+        // A release/cancel may land while the session was opening; the finish/cancel path
+        // already owns the teardown, so do not start pumping a relay nobody is listening to.
+        if (controller.disposed || controller.finishing || streamSession !== session) return true;
         setLiveText(t('status.streaming'));
         streamTimer = setInterval(() => { void pumpStreamChunk(); }, STREAM_CHUNK_MS);
         return true;
