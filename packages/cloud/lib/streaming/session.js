@@ -358,11 +358,12 @@ async function startCloudSession(descriptor, runtime, startOptions) {
           await Promise.race([
             finalSlot.promise,
             new Promise((_, reject) => {
+              // Deliberately not unref'ed: the deadline is the only guarantee that a finish()
+              // promise settles, so it must be able to fire even when it is the last handle.
               timer = setTimeout(
                 () => reject(new ProviderError('timeout', `${descriptor.id} did not return a final transcript in time`)),
                 runtime.finishTimeoutMs,
               )
-              if (typeof timer.unref === 'function') timer.unref()
             }),
           ])
         } catch (error) {
