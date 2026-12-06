@@ -12,7 +12,7 @@
 import { randomUUID } from 'node:crypto'
 
 import { audioBase64 } from './_audio.js'
-import { baseUrl, emptyTranscriptError, headerValue, isOkStatus, postJsonRequest, providerError } from './_http.js'
+import { baseUrl, emptyTranscriptError, headerValue, httpErrorFromResponse, isOkStatus, postJsonRequest, providerError } from './_http.js'
 import { strictLanguageMapper } from './_language.js'
 
 const DEFAULT_BASE_URL = 'https://openspeech.bytedance.com'

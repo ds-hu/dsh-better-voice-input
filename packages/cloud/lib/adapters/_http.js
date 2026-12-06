@@ -196,7 +196,7 @@ export async function requestJson(url, init, { provider, fetchImpl = fetch, sign
     throw mapFetchError(provider, error, signal)
   }
   const text = await response.text().catch(() => '')
-  let body = null
+  let body
   try {
     body = text ? JSON.parse(text) : null
   } catch {
