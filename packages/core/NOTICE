@@ -1,0 +1,31 @@
+dsh-better-voice-input
+Copyright (c) 2026 the dsh-better-voice-input authors
+
+The `icon.svg` and `docs/preview*.svg` artwork is original to this project and is
+distributed under the same MIT license as the rest of the package.
+
+This project is a plugin for DeepSeek Harness and extends the official
+experimental voice input bundle. The DeepSeek Harness packages it integrates
+with are licensed under the MIT License:
+  https://github.com/deepseek-ai/deepseek-harness
+
+The local-model runtime uses sherpa-onnx through the `sherpa-onnx-node` npm
+package. sherpa-onnx is Copyright (c) 2023-2026 k2-fsa and is licensed under the
+Apache License, Version 2.0:
+  https://github.com/k2-fsa/sherpa-onnx
+
+Local speech models are downloaded by the user's explicit request from the
+upstream sherpa-onnx model releases on Hugging Face, not redistributed in this
+package. Each model keeps its own license and attribution, which the settings
+page links to:
+  https://huggingface.co/csukuangfj
+
+The provider/model list follows BryceWG/BiBi-Keyboard ("说点啥"), an Android
+voice-input project licensed under the Apache License, Version 2.0. Only its
+public model/provider list and public vendor API facts were used as a reference;
+no Android implementation or user-interface code was copied:
+  https://github.com/BryceWG/BiBi-Keyboard
+
+Cloud providers are implemented against each vendor's public HTTP API; their
+names and trademarks belong to their owners. No endorsement by any vendor is
+implied.

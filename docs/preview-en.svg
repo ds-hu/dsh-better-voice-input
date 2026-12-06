@@ -1,0 +1,97 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1280" height="800" viewBox="0 0 1280 800">
+<defs>
+  <linearGradient id="blue" x1="0" y1="0" x2="0" y2="1">
+    <stop offset="0%" stop-color="#0f1112"/><stop offset="8%" stop-color="#0c141d"/>
+    <stop offset="18%" stop-color="#0b223d"/><stop offset="29%" stop-color="#04376a"/>
+    <stop offset="38%" stop-color="#004992"/><stop offset="50%" stop-color="#005ec0"/>
+    <stop offset="60%" stop-color="#0066d3"/><stop offset="70%" stop-color="#0169dc"/>
+    <stop offset="100%" stop-color="#006bd8"/>
+  </linearGradient>
+  <radialGradient id="blueglow" cx="50%" cy="74%" r="52%">
+    <stop offset="0%" stop-color="#0074eb" stop-opacity=".55"/><stop offset="70%" stop-color="#0074eb" stop-opacity="0"/>
+  </radialGradient>
+  <linearGradient id="red" x1="0" y1="0" x2="0" y2="1">
+    <stop offset="0%" stop-color="#0f0f0f"/><stop offset="12%" stop-color="#0f0f0f"/>
+    <stop offset="20%" stop-color="#151011"/><stop offset="30%" stop-color="#1d1314"/>
+    <stop offset="45%" stop-color="#391b1a"/><stop offset="61%" stop-color="#602728"/>
+    <stop offset="70%" stop-color="#772d31"/><stop offset="80%" stop-color="#873235"/>
+    <stop offset="90%" stop-color="#903538"/><stop offset="100%" stop-color="#953535"/>
+  </linearGradient>
+  <radialGradient id="redglow" cx="50%" cy="76%" r="50%">
+    <stop offset="0%" stop-color="#be2d32" stop-opacity=".45"/><stop offset="72%" stop-color="#be2d32" stop-opacity="0"/>
+  </radialGradient>
+  <radialGradient id="vig" cx="50%" cy="50%" r="72%">
+    <stop offset="42%" stop-color="#000" stop-opacity="0"/><stop offset="100%" stop-color="#000" stop-opacity=".34"/>
+  </radialGradient>
+</defs>
+<rect width="1280" height="800" fill="#0b0d10"/>
+<text x="640" y="44" fill="#e8ecf6" font-size="22" font-family="Source Serif Pro, Georgia, serif" text-anchor="middle">Better voice input · hold to talk, release to write</text>
+<rect x="40" y="80" width="360" height="640" rx="26" fill="#16181c"/><text x="220.0" y="754" fill="#8b90a0" font-size="17" text-anchor="middle" font-family="Source Serif Pro, Georgia, serif">Message, or hold to talk</text>
+<rect x="40" y="500" width="360" height="220" fill="#16181c"/>
+<rect x="64" y="540" width="312" height="150" rx="20" fill="#23262b" stroke="#34383f"/>
+<text x="84" y="588" fill="#a7a8ba" font-size="16" font-family="Source Serif Pro, Georgia, serif">Message, or hold to talk</text>
+<rect x="84" y="628" width="108" height="30" rx="15" fill="#1d2430" stroke="#3b5f9e"/>
+<text x="98" y="648" fill="#8b9fe4" font-size="12" font-family="Source Serif Pro, Georgia, serif">Deep thinking</text>
+<rect x="200" y="628" width="108" height="30" rx="15" fill="#1d2430" stroke="#3b5f9e"/>
+<text x="214" y="648" fill="#8b9fe4" font-size="12" font-family="Source Serif Pro, Georgia, serif">Smart search</text>
+<circle cx="298" cy="644" r="14" fill="none" stroke="#d7d9de" stroke-width="1.6"/>
+<path d="M298 639v10M293 644h10" stroke="#d7d9de" stroke-width="1.6" stroke-linecap="round"/>
+<circle cx="342" cy="644" r="14" fill="none" stroke="#d7d9de" stroke-width="1.6"/>
+<rect x="339" y="638" width="5" height="8" rx="2.5" fill="#d7d9de"/>
+<path d="M336 646a5.5 5.5 0 0 0 11 0M342 651v3" stroke="#d7d9de" stroke-width="1.4" stroke-linecap="round" fill="none"/>
+<rect x="460" y="80" width="360" height="640" rx="26" fill="#0f1112"/><text x="640.0" y="754" fill="#8b90a0" font-size="17" text-anchor="middle" font-family="Source Serif Pro, Georgia, serif">Recording · slide up to cancel</text>
+<rect x="460" y="80" width="360" height="640" rx="26" fill="url(#blue)"/>
+<rect x="460" y="80" width="360" height="640" rx="26" fill="url(#blueglow)"/>
+<rect x="460" y="80" width="360" height="640" rx="26" fill="url(#vig)"/>
+<text x="640" y="322" fill="#cfe6ff" font-size="25" text-anchor="middle" font-family="Source Serif Pro, Georgia, serif" letter-spacing="3">Release to insert · slide up to cancel</text>
+<rect x="491.0" y="466.0" width="4" height="8.0" rx="2" fill="#dde8ff" opacity="0.55" style="filter:drop-shadow(0 0 6px #9fc8ff)"/>
+<rect x="505.0" y="463.8" width="4" height="12.3" rx="2" fill="#dde8ff" opacity="0.69" style="filter:drop-shadow(0 0 6px #9fc8ff)"/>
+<rect x="519.0" y="461.5" width="4" height="16.9" rx="2" fill="#dde8ff" opacity="0.77" style="filter:drop-shadow(0 0 6px #9fc8ff)"/>
+<rect x="533.0" y="462.1" width="4" height="15.8" rx="2" fill="#dde8ff" opacity="0.82" style="filter:drop-shadow(0 0 6px #9fc8ff)"/>
+<rect x="547.0" y="459.8" width="4" height="20.3" rx="2" fill="#dde8ff" opacity="0.87" style="filter:drop-shadow(0 0 6px #9fc8ff)"/>
+<rect x="561.0" y="459.8" width="4" height="20.5" rx="2" fill="#dde8ff" opacity="0.91" style="filter:drop-shadow(0 0 6px #9fc8ff)"/>
+<rect x="575.0" y="460.5" width="4" height="18.9" rx="2" fill="#dde8ff" opacity="0.94" style="filter:drop-shadow(0 0 6px #9fc8ff)"/>
+<rect x="589.0" y="458.1" width="4" height="23.7" rx="2" fill="#dde8ff" opacity="0.96" style="filter:drop-shadow(0 0 6px #9fc8ff)"/>
+<rect x="603.0" y="460.0" width="4" height="19.9" rx="2" fill="#dde8ff" opacity="0.98" style="filter:drop-shadow(0 0 6px #9fc8ff)"/>
+<rect x="617.0" y="457.9" width="4" height="24.1" rx="2" fill="#dde8ff" opacity="0.99" style="filter:drop-shadow(0 0 6px #9fc8ff)"/>
+<rect x="631.0" y="459.6" width="4" height="20.8" rx="2" fill="#dde8ff" opacity="1.00" style="filter:drop-shadow(0 0 6px #9fc8ff)"/>
+<rect x="645.0" y="459.5" width="4" height="21.0" rx="2" fill="#dde8ff" opacity="1.00" style="filter:drop-shadow(0 0 6px #9fc8ff)"/>
+<rect x="659.0" y="458.0" width="4" height="24.1" rx="2" fill="#dde8ff" opacity="0.99" style="filter:drop-shadow(0 0 6px #9fc8ff)"/>
+<rect x="673.0" y="456.3" width="4" height="27.4" rx="2" fill="#dde8ff" opacity="0.98" style="filter:drop-shadow(0 0 6px #9fc8ff)"/>
+<rect x="687.0" y="459.9" width="4" height="20.2" rx="2" fill="#dde8ff" opacity="0.96" style="filter:drop-shadow(0 0 6px #9fc8ff)"/>
+<rect x="701.0" y="459.8" width="4" height="20.3" rx="2" fill="#dde8ff" opacity="0.94" style="filter:drop-shadow(0 0 6px #9fc8ff)"/>
+<rect x="715.0" y="458.7" width="4" height="22.5" rx="2" fill="#dde8ff" opacity="0.91" style="filter:drop-shadow(0 0 6px #9fc8ff)"/>
+<rect x="729.0" y="458.4" width="4" height="23.2" rx="2" fill="#dde8ff" opacity="0.87" style="filter:drop-shadow(0 0 6px #9fc8ff)"/>
+<rect x="743.0" y="460.6" width="4" height="18.8" rx="2" fill="#dde8ff" opacity="0.82" style="filter:drop-shadow(0 0 6px #9fc8ff)"/>
+<rect x="757.0" y="462.1" width="4" height="15.7" rx="2" fill="#dde8ff" opacity="0.77" style="filter:drop-shadow(0 0 6px #9fc8ff)"/>
+<rect x="771.0" y="462.5" width="4" height="14.9" rx="2" fill="#dde8ff" opacity="0.69" style="filter:drop-shadow(0 0 6px #9fc8ff)"/>
+<rect x="785.0" y="466.0" width="4" height="8.0" rx="2" fill="#dde8ff" opacity="0.55" style="filter:drop-shadow(0 0 6px #9fc8ff)"/>
+<rect x="880" y="80" width="360" height="640" rx="26" fill="#0f0f0f"/><text x="1060.0" y="754" fill="#8b90a0" font-size="17" text-anchor="middle" font-family="Source Serif Pro, Georgia, serif">Cancel zone · release to cancel</text>
+<rect x="880" y="80" width="360" height="640" rx="26" fill="url(#red)"/>
+<rect x="880" y="80" width="360" height="640" rx="26" fill="url(#redglow)"/>
+<rect x="880" y="80" width="360" height="640" rx="26" fill="url(#vig)"/>
+<text x="1060" y="322" fill="#d4525e" font-size="25" text-anchor="middle" font-family="Source Serif Pro, Georgia, serif" letter-spacing="3">Release to cancel</text>
+<rect x="911.0" y="466.0" width="4" height="8.0" rx="2" fill="#e06770" opacity="0.55" style="filter:drop-shadow(0 0 6px #ff5f69)"/>
+<rect x="925.0" y="463.8" width="4" height="12.3" rx="2" fill="#e06770" opacity="0.69" style="filter:drop-shadow(0 0 6px #ff5f69)"/>
+<rect x="939.0" y="461.5" width="4" height="16.9" rx="2" fill="#e06770" opacity="0.77" style="filter:drop-shadow(0 0 6px #ff5f69)"/>
+<rect x="953.0" y="462.1" width="4" height="15.8" rx="2" fill="#e06770" opacity="0.82" style="filter:drop-shadow(0 0 6px #ff5f69)"/>
+<rect x="967.0" y="459.8" width="4" height="20.3" rx="2" fill="#e06770" opacity="0.87" style="filter:drop-shadow(0 0 6px #ff5f69)"/>
+<rect x="981.0" y="459.8" width="4" height="20.5" rx="2" fill="#e06770" opacity="0.91" style="filter:drop-shadow(0 0 6px #ff5f69)"/>
+<rect x="995.0" y="460.5" width="4" height="18.9" rx="2" fill="#e06770" opacity="0.94" style="filter:drop-shadow(0 0 6px #ff5f69)"/>
+<rect x="1009.0" y="458.1" width="4" height="23.7" rx="2" fill="#e06770" opacity="0.96" style="filter:drop-shadow(0 0 6px #ff5f69)"/>
+<rect x="1023.0" y="460.0" width="4" height="19.9" rx="2" fill="#e06770" opacity="0.98" style="filter:drop-shadow(0 0 6px #ff5f69)"/>
+<rect x="1037.0" y="457.9" width="4" height="24.1" rx="2" fill="#e06770" opacity="0.99" style="filter:drop-shadow(0 0 6px #ff5f69)"/>
+<rect x="1051.0" y="459.6" width="4" height="20.8" rx="2" fill="#e06770" opacity="1.00" style="filter:drop-shadow(0 0 6px #ff5f69)"/>
+<rect x="1065.0" y="459.5" width="4" height="21.0" rx="2" fill="#e06770" opacity="1.00" style="filter:drop-shadow(0 0 6px #ff5f69)"/>
+<rect x="1079.0" y="458.0" width="4" height="24.1" rx="2" fill="#e06770" opacity="0.99" style="filter:drop-shadow(0 0 6px #ff5f69)"/>
+<rect x="1093.0" y="456.3" width="4" height="27.4" rx="2" fill="#e06770" opacity="0.98" style="filter:drop-shadow(0 0 6px #ff5f69)"/>
+<rect x="1107.0" y="459.9" width="4" height="20.2" rx="2" fill="#e06770" opacity="0.96" style="filter:drop-shadow(0 0 6px #ff5f69)"/>
+<rect x="1121.0" y="459.8" width="4" height="20.3" rx="2" fill="#e06770" opacity="0.94" style="filter:drop-shadow(0 0 6px #ff5f69)"/>
+<rect x="1135.0" y="458.7" width="4" height="22.5" rx="2" fill="#e06770" opacity="0.91" style="filter:drop-shadow(0 0 6px #ff5f69)"/>
+<rect x="1149.0" y="458.4" width="4" height="23.2" rx="2" fill="#e06770" opacity="0.87" style="filter:drop-shadow(0 0 6px #ff5f69)"/>
+<rect x="1163.0" y="460.6" width="4" height="18.8" rx="2" fill="#e06770" opacity="0.82" style="filter:drop-shadow(0 0 6px #ff5f69)"/>
+<rect x="1177.0" y="462.1" width="4" height="15.7" rx="2" fill="#e06770" opacity="0.77" style="filter:drop-shadow(0 0 6px #ff5f69)"/>
+<rect x="1191.0" y="462.5" width="4" height="14.9" rx="2" fill="#e06770" opacity="0.69" style="filter:drop-shadow(0 0 6px #ff5f69)"/>
+<rect x="1205.0" y="466.0" width="4" height="8.0" rx="2" fill="#e06770" opacity="0.55" style="filter:drop-shadow(0 0 6px #ff5f69)"/>
+<text x="640" y="770" fill="#6f7688" font-size="14" font-family="-apple-system, Segoe UI, sans-serif" text-anchor="middle">Hold the composer to talk: the overlay mirrors the DeepSeek App. Insert-draft is the default release action; send is one setting away.</text>
+</svg>

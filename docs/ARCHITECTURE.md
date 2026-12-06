@@ -109,22 +109,27 @@ settings page reports the missing official dependency.
 
 ### 3.5 Service HTTP API (`service`)
 
-Registered with `ctx.webServer.register({ kind: 'prefix', path: '/better-voice-input/api', handler })`.
-All mutation requests assert same-origin (`Origin`/`Sec-Fetch-Site`), JSON bodies are size-capped,
-and every response is `application/json`.
+Registered as seven exact Fetch routes through `ctx.connection.fetch.register({ path, methods,
+requestBody: 'buffered', fetch })` (`inject = ['connection']`), each under
+`/api/better-voice-input/`. The connection layer owns the Host/Origin fence and browser
+authentication (owner Peer only), so the handlers carry no hand-written same-origin check; the
+WAV body is still capped before decoding. Success is HTTP 2xx with `{ ok: true, ... }`; failure is
+a 4xx/5xx with `{ ok: false, code, message }`.
 
 | Method + path | Purpose |
 | --- | --- |
-| `GET /state` | provider views from `ctx.speechToText.snapshot()`, masked config, cloud/local catalogs, preferences, limits, dependency status |
+| `GET /state` | provider views from `ctx.speechToText.snapshot()`, masked config, cloud metadata, local install state, preferences, limits, dependency status |
 | `POST /config` | `{ providerId, values }` — validate against the field descriptor and persist |
 | `POST /select` | `{ providerId, language }` — `ctx.speechToText.configure(patch)` |
 | `POST /prepare` | `{ providerId, downloadSource? }` — `ctx.speechToText.prepare(...)` |
 | `POST /cancel-preparation` | `{ providerId }` |
-| `POST /transcribe` | `{ audioBase64, providerId?, language? }` — canonical base64 WAV validation (byte limit, duration limit) then `ctx.speechToText.resolve/transcribe`, returns `{ text, audioSeconds, inferenceSeconds }` or `{ code, message }` |
-| `POST /preferences` | `{ releaseAction?, holdDelayMs?, cancelDistancePx?, hintDismissed? }` |
+| `POST /transcribe?language=auto` | raw `audio/wav` body (≤ `limits.maxAudioBytes`) — canonical WAV validation then `ctx.speechToText.transcribe`, returns `{ ok: true, text, audioSeconds, inferenceSeconds }` |
+| `POST /preferences` | `{ releaseAction?, holdDelayMs?, cancelDistancePx?, hintDismissed?, composerHint? }` |
 
-`GET /state` is polled by the settings page (1.5 s) while a preparation is running and once on
-open. It is cheap: in-memory snapshot + one small file read.
+A JSON `{ audioBase64 }` body is also accepted on `/transcribe` for tests and as a fallback
+carrier; base64 is decoded and validated the same way. `GET /state` is polled by the settings page
+(1.5 s) while a preparation is running and once on open. It is cheap: in-memory snapshot + one
+small file read.
 
 ### 3.6 Settings page (`service` client half)
 
@@ -136,8 +141,8 @@ official `VoicePreparation` page pattern. Sections:
    masked display), base URL, model, vendor-specific fields, env fallback hint, docs link.
 3. **本地模型** — one card per family: variant selector, download / cancel / progress, runtime
    readiness, languages and disk/memory estimate.
-4. **交互** — release action (insert draft / send), hold delay, slide-up cancel distance,
-   first-run hint reset.
+4. **交互** — release action (insert draft / send, default insert), hold delay, slide-up cancel
+   distance, composer placeholder hint (“发消息或按住说话”), first-run hint reset.
 5. **说明** — audio destination per provider (cloud upload vs local), dependency on the
    official plugin, where data is written.
 
