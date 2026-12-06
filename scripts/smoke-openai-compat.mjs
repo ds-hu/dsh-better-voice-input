@@ -369,6 +369,7 @@ async function main() {
     log(`serving POST http://127.0.0.1:${server.port}${TRANSCRIPTION_PATH}`)
 
     // 3. Real cloud row with a temporary config: empty key, loopback baseURL, X-ASR model.
+    const cloudRow = await import(pathToFileURL(CLOUD_ROW).href)
     const config = defaultConfig()
     config.providers[OPENAI_PROVIDER_ID] = {
       baseURL: `http://127.0.0.1:${server.port}/v1`,
