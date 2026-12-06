@@ -35,6 +35,26 @@ window.__ModuleLoader__.load({
     const REQUEST_TIMEOUT_MS = 20000;
     /** Normalized install phases that mean "work in progress". */
     const PREPARING_PHASE = 'preparing';
+    /** Default keyboard shortcut, mirroring `defaultPreferences().shortcut` in core. */
+    const DEFAULT_SHORTCUT = Object.freeze({ enabled: false, code: 'Space', ctrl: true, alt: false, shift: true, meta: false });
+    /** `KeyboardEvent.code` values that cannot be a trigger by themselves. */
+    const BARE_MODIFIER_CODES = new Set([
+      'ShiftLeft',
+      'ShiftRight',
+      'ControlLeft',
+      'ControlRight',
+      'AltLeft',
+      'AltRight',
+      'MetaLeft',
+      'MetaRight',
+      'CapsLock',
+      'Fn',
+      'FnLock',
+      'NumLock',
+      'ScrollLock',
+      'Symbol',
+      'SymbolLock',
+    ]);
 
     /* ================================================================ */
     /* dictionaries (zh is the default; en is the fallback)              */
@@ -87,6 +107,11 @@ window.__ModuleLoader__.load({
       'cloud.leaveBlank': '留空则使用默认值',
       'cloud.save': '保存此服务',
       'cloud.saved': '服务设置已保存',
+      'cloud.selectHint': '从上面的列表选择一个服务进行配置。',
+      'cloud.listHint': '选择服务后在下方配置；只有选中的服务会展开。',
+      'cloud.optional': '可选',
+      'cloud.optionalPlaceholder': '可选，留空即可',
+      'cloud.streaming': '流式',
 
       'local.title': '本地识别模型',
       'local.hint': '模型文件下载到 DSH 数据目录，识别时音频不会离开本机。',
@@ -110,6 +135,10 @@ window.__ModuleLoader__.load({
       'local.variantHint': '切换变体后需要重新准备模型。',
       'local.disabled': '官方语音识别服务未启用，本地模型暂不可用。',
       'local.noProvider': '本地模型组件未启用，无法执行准备。',
+      'local.selectHint': '从上面的列表选择一个模型进行下载或切换。',
+      'local.listHint': '选择模型后在下方查看变体、下载与进度；只有选中的模型会展开。',
+      'local.streaming': '流式',
+      'local.installed': '已安装',
 
       'preferences.title': '交互偏好',
       'preferences.releaseAction': '松手后',
@@ -125,6 +154,23 @@ window.__ModuleLoader__.load({
       'preferences.save': '保存偏好',
       'preferences.saved': '偏好已保存',
       'preferences.current': '{value} 毫秒',
+      'preferences.streaming': '实时显示识别文字',
+      'preferences.streamingHint': '录音时在浮层实时显示累积的识别结果；所选服务不支持流式时仍使用整段识别。',
+      'preferences.streamingUnsupported': '当前默认服务未声明流式能力，开启后仍会退回整段识别。',
+
+      'shortcut.title': '快捷键',
+      'shortcut.hint': '点击“录制组合键”后按下要使用的组合（按住开始说话，松开结束，Esc 取消）；设置页聚焦时不会触发输入组件。',
+      'shortcut.enabled': '启用键盘快捷键',
+      'shortcut.record': '录制组合键',
+      'shortcut.recording': '按下组合键…（Esc 取消）',
+      'shortcut.current': '当前快捷键：{label}',
+      'shortcut.unset': '尚未设置',
+      'shortcut.disabledHint': '快捷键未启用',
+      'shortcut.clear': '清除',
+      'shortcut.save': '保存快捷键',
+      'shortcut.saved': '快捷键已保存',
+      'shortcut.errorModifier': '不能只用修饰键，请再按一个字母、数字或 F1–F12。',
+      'shortcut.errorBare': '没有 Ctrl/Alt/Meta 时只能使用 F1–F12 作为快捷键。',
 
       'notes.title': '说明',
       'notes.cloudAudio': '云端服务：识别时整段录音会发送到所选服务商；密钥只保存在本机。',
@@ -182,6 +228,11 @@ window.__ModuleLoader__.load({
       'cloud.leaveBlank': 'Leave blank to use the default',
       'cloud.save': 'Save this service',
       'cloud.saved': 'Service settings saved',
+      'cloud.selectHint': 'Pick a service above to configure it.',
+      'cloud.listHint': 'Pick a service, then configure it below; only the selected one expands.',
+      'cloud.optional': 'Optional',
+      'cloud.optionalPlaceholder': 'Optional; leave blank',
+      'cloud.streaming': 'Live',
 
       'local.title': 'Local models',
       'local.hint': 'Models download into the DSH data directory; audio never leaves this machine.',
@@ -205,6 +256,10 @@ window.__ModuleLoader__.load({
       'local.variantHint': 'Switching variants requires preparing the model again.',
       'local.disabled': 'The official speech-to-text service is disabled, so local models are unavailable.',
       'local.noProvider': 'The local component is not enabled, so preparation cannot run.',
+      'local.selectHint': 'Pick a model above to download it or switch variants.',
+      'local.listHint': 'Pick a model, then review variants, download and progress below; only the selected one expands.',
+      'local.streaming': 'Live',
+      'local.installed': 'Installed',
 
       'preferences.title': 'Composer behaviour',
       'preferences.releaseAction': 'On release',
@@ -220,6 +275,23 @@ window.__ModuleLoader__.load({
       'preferences.save': 'Save preferences',
       'preferences.saved': 'Preferences saved',
       'preferences.current': '{value} ms',
+      'preferences.streaming': 'Show live recognition text',
+      'preferences.streamingHint': 'While recording, show the cumulative transcript in the overlay; services without streaming still use whole-recording recognition.',
+      'preferences.streamingUnsupported': 'The selected service does not declare live streaming, so whole-recording recognition is used.',
+
+      'shortcut.title': 'Keyboard shortcut',
+      'shortcut.hint': 'Click “Record shortcut”, then press the combination to use (hold to talk, release to stop, Esc cancels); it never fires while the settings page has focus.',
+      'shortcut.enabled': 'Enable the keyboard shortcut',
+      'shortcut.record': 'Record shortcut',
+      'shortcut.recording': 'Press the combination… (Esc cancels)',
+      'shortcut.current': 'Current shortcut: {label}',
+      'shortcut.unset': 'Not set',
+      'shortcut.disabledHint': 'Shortcut disabled',
+      'shortcut.clear': 'Clear',
+      'shortcut.save': 'Save shortcut',
+      'shortcut.saved': 'Shortcut saved',
+      'shortcut.errorModifier': 'A modifier alone cannot be a shortcut; also press a letter, digit or F1–F12.',
+      'shortcut.errorBare': 'Without Ctrl/Alt/Meta only F1–F12 can be a shortcut.',
 
       'notes.title': 'Notes',
       'notes.cloudAudio': 'Cloud services: the whole recording is sent to the selected vendor; keys stay on this machine.',
@@ -352,6 +424,80 @@ window.__ModuleLoader__.load({
       const max = typeof estimate.maximumMinutes === 'number' ? String(estimate.maximumMinutes) : '?';
       if (disk === '' && memory === '') return '';
       return translateFn('local.estimate', { disk: disk || '—', memory: memory || '—', min, max });
+    }
+
+    /**
+     * @param {{ enabled?: boolean, code?: string, ctrl?: boolean, alt?: boolean, shift?: boolean, meta?: boolean }} shortcut - draft shortcut.
+     * @returns {{ enabled: boolean, code: string, ctrl: boolean, alt: boolean, shift: boolean, meta: boolean }} complete, defensive copy.
+     */
+    function normalizeShortcut(shortcut) {
+      const source = shortcut !== null && typeof shortcut === 'object' ? shortcut : {};
+      return {
+        enabled: source.enabled === true,
+        code: typeof source.code === 'string' ? source.code : '',
+        ctrl: source.ctrl === true,
+        alt: source.alt === true,
+        shift: source.shift === true,
+        meta: source.meta === true,
+      };
+    }
+
+    /**
+     * @param {string} code - `KeyboardEvent.code` value.
+     * @returns {string} short human label (`KeyV` → `V`, `Digit1` → `1`, `Space` stays).
+     */
+    function shortcutCodeLabel(code) {
+      if (/^Key[A-Z]$/u.test(code)) return code.slice(3);
+      if (/^Digit[0-9]$/u.test(code)) return code.slice(5);
+      if (code === 'Escape') return 'Esc';
+      if (code === 'Space') return 'Space';
+      return code;
+    }
+
+    /**
+     * @param {unknown} shortcut - candidate shortcut.
+     * @returns {string} display label such as `Ctrl+Shift+Space`, or `''` when empty.
+     */
+    function shortcutLabel(shortcut) {
+      const normalized = normalizeShortcut(shortcut);
+      if (normalized.code === '') return '';
+      const parts = [];
+      if (normalized.ctrl) parts.push('Ctrl');
+      if (normalized.alt) parts.push('Alt');
+      if (normalized.shift) parts.push('Shift');
+      if (normalized.meta) parts.push('Meta');
+      parts.push(shortcutCodeLabel(normalized.code));
+      return parts.join('+');
+    }
+
+    /**
+     * Mirror the core shortcut validation so the recorder rejects bad combinations before saving.
+     * @param {{ code?: string, ctrl?: boolean, alt?: boolean, shift?: boolean, meta?: boolean }} shortcut - candidate.
+     * @returns {''|'modifier'|'bare'} a dictionary error key suffix, or `''` when valid.
+     */
+    function shortcutProblem(shortcut) {
+      const normalized = normalizeShortcut(shortcut);
+      if (!/^[A-Za-z0-9]{1,32}$/u.test(normalized.code)) return 'modifier';
+      if (BARE_MODIFIER_CODES.has(normalized.code)) return 'modifier';
+      if (!normalized.ctrl && !normalized.alt && !normalized.meta && !/^F(?:[1-9]|1[0-2])$/u.test(normalized.code)) {
+        return 'bare';
+      }
+      return '';
+    }
+
+    /**
+     * @param {any} event - React keyboard event.
+     * @returns {{ enabled: boolean, code: string, ctrl: boolean, alt: boolean, shift: boolean, meta: boolean }} candidate shortcut.
+     */
+    function shortcutFromEvent(event) {
+      return {
+        enabled: true,
+        code: typeof event.code === 'string' ? event.code : '',
+        ctrl: event.ctrlKey === true,
+        alt: event.altKey === true,
+        shift: event.shiftKey === true,
+        meta: event.metaKey === true,
+      };
     }
 
     /**
@@ -504,6 +650,20 @@ window.__ModuleLoader__.load({
       '.bvi-link{color:var(--dsw-alias-brand-primary);text-decoration:none}',
       '.bvi-link:hover{text-decoration:underline}',
       '.bvi-break{word-break:break-all}',
+      '.bvi-md-list{display:flex;flex-direction:column;margin:0;padding:0;list-style:none;border:1px solid var(--dsw-alias-border-l2);border-radius:var(--dsw-radius-sm);overflow:hidden}',
+      '.bvi-md-list > li{margin:0;padding:0;list-style:none}',
+      '.bvi-md-item{display:flex;align-items:center;gap:8px;width:100%;box-sizing:border-box;padding:8px 10px;border:0;border-bottom:1px solid var(--dsw-alias-border-l2);background:transparent;color:inherit;font:inherit;text-align:left;cursor:pointer}',
+      '.bvi-md-list > li:last-child .bvi-md-item{border-bottom:0}',
+      '.bvi-md-item:hover{background:var(--dsw-alias-interactive-bg-hover)}',
+      '.bvi-md-item--active{background:var(--dsw-alias-interactive-bg-hover)}',
+      '.bvi-md-item__name{flex:1 1 auto;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}',
+      '.bvi-md-item__chevron{flex:0 0 auto;color:var(--dsw-alias-label-secondary);font-size:14px}',
+      '.bvi-badge--stream{color:var(--dsw-alias-brand-primary);border-color:var(--dsw-alias-brand-primary)}',
+      '.bvi-optional{color:var(--dsw-alias-label-secondary);font-size:11px;font-weight:400}',
+      '.bvi-recorder{display:flex;align-items:center;gap:8px;flex-wrap:wrap}',
+      '.bvi-recorder--active{border-color:var(--dsw-alias-brand-primary);color:var(--dsw-alias-brand-primary)}',
+      '.bvi-shortcut-label{color:var(--dsw-alias-label-primary);font-size:12px}',
+      '.bvi-error{margin:0;color:var(--dsw-alias-state-error-primary);font-size:12px}',
     ].join('\n');
 
     /**
@@ -753,7 +913,14 @@ window.__ModuleLoader__.load({
       const { provider, settings, busy, onSave } = props;
       const translateFn = props.t;
       const fields = Array.isArray(provider.fields) ? provider.fields : [];
-      const savedFields = settings !== null && typeof settings === 'object' && settings.fields !== null && typeof settings.fields === 'object' ? settings.fields : {};
+      // `settings` may be absent while the page renders a selection whose state has not loaded the
+      // vendor entry yet (or in tests); memoize the empty fallback so the draft effect cannot loop.
+      const savedFields = useMemo(() => {
+        if (settings !== null && typeof settings === 'object' && settings.fields !== null && typeof settings.fields === 'object') {
+          return settings.fields;
+        }
+        return {};
+      }, [settings]);
       const baseDraft = useMemo(() => {
         const draft = {};
         for (const field of fields) {
@@ -791,7 +958,7 @@ window.__ModuleLoader__.load({
         void onSave(provider.id, values);
       };
       return h(
-        'li',
+        'div',
         { className: 'bvi-card', 'data-bvi': 'cloud-card', 'data-provider': provider.id },
         h(
           'div',
@@ -799,8 +966,15 @@ window.__ModuleLoader__.load({
           h('h5', { className: 'bvi-card__title' }, localize(provider.name)),
           h(
             'span',
-            { className: 'bvi-badge ' + (provider.configured ? 'bvi-badge--ok' : '') },
-            provider.configured ? translateFn('cloud.configured') : translateFn('cloud.unconfigured'),
+            { className: 'bvi-row' },
+            provider.streaming === true
+              ? h('span', { className: 'bvi-badge bvi-badge--stream' }, translateFn('cloud.streaming'))
+              : null,
+            h(
+              'span',
+              { className: 'bvi-badge ' + (provider.configured ? 'bvi-badge--ok' : '') },
+              provider.configured ? translateFn('cloud.configured') : translateFn('cloud.unconfigured'),
+            ),
           ),
         ),
         typeof provider.docs === 'string' && provider.docs !== ''
@@ -815,7 +989,9 @@ window.__ModuleLoader__.load({
             const placeholder = field.type === 'secret'
               ? saved !== ''
                 ? translateFn('cloud.secretStored', { masked: saved })
-                : translateFn('cloud.secretPlaceholder')
+                : field.required
+                  ? translateFn('cloud.secretPlaceholder')
+                  : translateFn('cloud.optionalPlaceholder')
               : typeof field.default === 'string' && field.default !== ''
                 ? translateFn('cloud.useDefault', { value: field.default })
                 : translateFn('cloud.leaveBlank');
@@ -858,7 +1034,9 @@ window.__ModuleLoader__.load({
                 'span',
                 { className: 'bvi-field__label' },
                 label,
-                field.required ? h('span', { className: 'bvi-required' }, ' · ' + translateFn('cloud.required')) : null,
+                field.required
+                  ? h('span', { className: 'bvi-required' }, ' · ' + translateFn('cloud.required'))
+                  : h('span', { className: 'bvi-optional' }, ' · ' + translateFn('cloud.optional')),
               ),
               h(
                 'span',
@@ -906,12 +1084,24 @@ window.__ModuleLoader__.load({
 
     /**
      * @param {{ state: any, t: Function, busy: string, onSave: Function }} props - cloud section facts.
-     * @returns {any} cloud section.
+     * @returns {any} cloud section (compact list + selected detail).
      */
     function CloudSection(props) {
       const { state, busy, onSave } = props;
       const translateFn = props.t;
       const cloud = Array.isArray(state.cloud) ? state.cloud : [];
+      const selection = state.selection !== null && typeof state.selection === 'object' ? state.selection : {};
+      const selectionId = typeof selection.providerId === 'string' ? selection.providerId : '';
+      const defaultSelected = useMemo(() => {
+        if (cloud.some((provider) => provider.id === selectionId)) return selectionId;
+        const configured = cloud.find((provider) => provider.configured === true);
+        if (configured !== undefined) return configured.id;
+        return cloud.length > 0 ? cloud[0].id : '';
+      }, [cloud, selectionId]);
+      const [selectedId, setSelectedId] = useState(defaultSelected);
+      useEffect(() => {
+        if (!cloud.some((provider) => provider.id === selectedId)) setSelectedId(defaultSelected);
+      }, [cloud, selectedId, defaultSelected]);
       if (cloud.length === 0) {
         return h(
           'section',
@@ -920,25 +1110,48 @@ window.__ModuleLoader__.load({
           h('p', { className: 'bvi-hint' }, translateFn('cloud.empty')),
         );
       }
+      const selected = cloud.find((provider) => provider.id === selectedId) ?? cloud[0];
+      const settings = state.config !== null && typeof state.config === 'object' ? state.config[selected.id] : undefined;
       return h(
         'section',
         { 'data-bvi': 'cloud-list' },
         h('h4', { className: 'bvi-section-title' }, translateFn('cloud.title')),
-        h('p', { className: 'bvi-hint' }, translateFn('cloud.hint')),
+        h('p', { className: 'bvi-hint' }, translateFn('cloud.listHint')),
         h(
           'ul',
-          { className: 'bvi-list' },
-          cloud.map((provider) =>
-            h(CloudCard, {
-              key: provider.id,
-              provider,
-              settings: state.config !== null && typeof state.config === 'object' ? state.config[provider.id] : undefined,
-              t: translateFn,
-              busy,
-              onSave,
-            }),
-          ),
+          { className: 'bvi-md-list' },
+          cloud.map((provider) => {
+            const active = selected !== undefined && provider.id === selected.id;
+            return h(
+              'li',
+              { key: provider.id },
+              h(
+                'button',
+                {
+                  type: 'button',
+                  className: 'bvi-md-item' + (active ? ' bvi-md-item--active' : ''),
+                  'data-bvi': 'cloud-item',
+                  'data-provider': provider.id,
+                  'aria-pressed': active ? 'true' : 'false',
+                  onClick: () => setSelectedId(provider.id),
+                },
+                h('span', { className: 'bvi-md-item__name' }, localize(provider.name)),
+                provider.streaming === true
+                  ? h('span', { className: 'bvi-badge bvi-badge--stream' }, translateFn('cloud.streaming'))
+                  : null,
+                h(
+                  'span',
+                  { className: 'bvi-badge ' + (provider.configured ? 'bvi-badge--ok' : '') },
+                  provider.configured ? translateFn('cloud.configured') : translateFn('cloud.unconfigured'),
+                ),
+                h('span', { className: 'bvi-md-item__chevron', 'aria-hidden': 'true' }, active ? '⌄' : '›'),
+              ),
+            );
+          }),
         ),
+        selected !== undefined
+          ? h(CloudCard, { provider: selected, settings, t: translateFn, busy, onSave })
+          : h('p', { className: 'bvi-hint' }, translateFn('cloud.selectHint')),
       );
     }
 
@@ -962,7 +1175,7 @@ window.__ModuleLoader__.load({
       const preparing = install.phase === PREPARING_PHASE;
       const needsInstall = install.phase === 'unprepared' || install.phase === 'cancelled' || install.phase === 'failed';
       return h(
-        'li',
+        'div',
         { className: 'bvi-card', 'data-bvi': 'local-card', 'data-provider': model.id },
         h(
           'div',
@@ -1064,13 +1277,25 @@ window.__ModuleLoader__.load({
 
     /**
      * @param {{ state: any, t: Function, busy: string, onVariant: Function, onPrepare: Function, onCancel: Function }} props - local section facts.
-     * @returns {any} local-model section.
+     * @returns {any} local-model section (compact list + selected detail).
      */
     function LocalSection(props) {
       const { state, busy, onVariant, onPrepare, onCancel } = props;
       const translateFn = props.t;
       const local = Array.isArray(state.local) ? state.local : [];
       const speechReady = Boolean(state.dependency && state.dependency.speechToText);
+      const selection = state.selection !== null && typeof state.selection === 'object' ? state.selection : {};
+      const selectionId = typeof selection.providerId === 'string' ? selection.providerId : '';
+      const defaultSelected = useMemo(() => {
+        if (local.some((model) => model.id === selectionId)) return selectionId;
+        const installed = local.find((model) => isInstalledPhase(model.install));
+        if (installed !== undefined) return installed.id;
+        return local.length > 0 ? local[0].id : '';
+      }, [local, selectionId]);
+      const [selectedId, setSelectedId] = useState(defaultSelected);
+      useEffect(() => {
+        if (!local.some((model) => model.id === selectedId)) setSelectedId(defaultSelected);
+      }, [local, selectedId, defaultSelected]);
       if (local.length === 0) {
         return h(
           'section',
@@ -1079,31 +1304,69 @@ window.__ModuleLoader__.load({
           h('p', { className: 'bvi-hint' }, translateFn('local.empty')),
         );
       }
+      const selected = local.find((model) => model.id === selectedId) ?? local[0];
       const providers = Array.isArray(state.providers) ? state.providers : [];
       const registered = new Set(providers.map((provider) => provider.id));
       return h(
         'section',
         { 'data-bvi': 'local-list' },
         h('h4', { className: 'bvi-section-title' }, translateFn('local.title')),
-        h('p', { className: 'bvi-hint' }, translateFn('local.hint')),
+        h('p', { className: 'bvi-hint' }, translateFn('local.listHint')),
         h(
           'ul',
-          { className: 'bvi-list' },
-          local.map((model) =>
-            h(LocalCard, {
-              key: model.id,
-              model,
+          { className: 'bvi-md-list' },
+          local.map((model) => {
+            const active = selected !== undefined && model.id === selected.id;
+            const install = model.install !== null && typeof model.install === 'object' ? model.install : { phase: 'unprepared' };
+            return h(
+              'li',
+              { key: model.id },
+              h(
+                'button',
+                {
+                  type: 'button',
+                  className: 'bvi-md-item' + (active ? ' bvi-md-item--active' : ''),
+                  'data-bvi': 'local-item',
+                  'data-provider': model.id,
+                  'aria-pressed': active ? 'true' : 'false',
+                  onClick: () => setSelectedId(model.id),
+                },
+                h('span', { className: 'bvi-md-item__name' }, localize(model.name)),
+                model.streaming === true
+                  ? h('span', { className: 'bvi-badge bvi-badge--stream' }, translateFn('local.streaming'))
+                  : null,
+                h(
+                  'span',
+                  { className: 'bvi-badge ' + (isInstalledPhase(install) ? 'bvi-badge--ok' : '') },
+                  isInstalledPhase(install) ? translateFn('local.installed') : phaseText(install, translateFn),
+                ),
+                h('span', { className: 'bvi-md-item__chevron', 'aria-hidden': 'true' }, active ? '⌄' : '›'),
+              ),
+            );
+          }),
+        ),
+        selected !== undefined
+          ? h(LocalCard, {
+              model: selected,
               t: translateFn,
               busy,
               onVariant,
               onPrepare,
               onCancel,
-              providerRegistered: registered.has(model.id),
+              providerRegistered: registered.has(selected.id),
               speechReady,
-            }),
-          ),
-        ),
+            })
+          : h('p', { className: 'bvi-hint' }, translateFn('local.selectHint')),
       );
+    }
+
+    /**
+     * @param {any} install - normalized install state.
+     * @returns {boolean} whether the model is usable without another download.
+     */
+    function isInstalledPhase(install) {
+      const phase = install !== null && typeof install === 'object' && typeof install.phase === 'string' ? install.phase : '';
+      return phase === 'ready' || phase === 'standby' || phase === 'waking';
     }
 
     /**
@@ -1121,9 +1384,16 @@ window.__ModuleLoader__.load({
           holdDelayMs: typeof preferences.holdDelayMs === 'number' ? preferences.holdDelayMs : 280,
           cancelDistancePx: typeof preferences.cancelDistancePx === 'number' ? preferences.cancelDistancePx : 72,
           composerHint: preferences.composerHint !== false,
+          streaming: preferences.streaming !== false,
         }),
         [signature],
       );
+      const providers = Array.isArray(state.providers) ? state.providers : [];
+      const selection = state.selection !== null && typeof state.selection === 'object' ? state.selection : {};
+      const selectionId = typeof selection.providerId === 'string' ? selection.providerId : '';
+      const selectedProvider =
+        providers.find((provider) => provider.id === selectionId) ?? (providers.length > 0 ? providers[0] : undefined);
+      const streamingSupported = selectedProvider === undefined || selectedProvider.streaming === true;
       const [draft, setDraft] = useState(baseDraft);
       useEffect(() => {
         setDraft(baseDraft);
@@ -1210,6 +1480,22 @@ window.__ModuleLoader__.load({
           h('span', { className: 'bvi-hint' }, translateFn('preferences.composerHintLabel')),
         ),
         h(
+          'label',
+          { className: 'bvi-check' },
+          h('input', {
+            type: 'checkbox',
+            'data-bvi': 'preference-streaming',
+            checked: draft.streaming,
+            disabled: cardBusy,
+            onChange: (event) => setDraft({ ...draft, streaming: event.target.checked }),
+          }),
+          h('span', { className: 'bvi-hint' }, translateFn('preferences.streaming')),
+        ),
+        h('p', { className: 'bvi-hint' }, translateFn('preferences.streamingHint')),
+        draft.streaming && !streamingSupported
+          ? h('p', { className: 'bvi-hint' }, translateFn('preferences.streamingUnsupported'))
+          : null,
+        h(
           'div',
           { className: 'bvi-row bvi-row--between' },
           h('span', { className: 'bvi-hint' }, hintDismissed ? translateFn('preferences.hintDismissed') : translateFn('preferences.hintVisible')),
@@ -1238,6 +1524,168 @@ window.__ModuleLoader__.load({
               onClick: () => void onSave(draft),
             },
             cardBusy ? translateFn('saving') : translateFn('preferences.save'),
+          ),
+        ),
+      );
+    }
+
+    /**
+     * @param {{ state: any, t: Function, busy: string, onSave: Function }} props - shortcut facts and callback.
+     * @returns {any} keyboard-shortcut card.
+     */
+    function ShortcutSection(props) {
+      const { state, busy, onSave } = props;
+      const translateFn = props.t;
+      const preferences = state.preferences !== null && typeof state.preferences === 'object' ? state.preferences : {};
+      const signature = JSON.stringify(preferences.shortcut);
+      const baseShortcut = useMemo(
+        () => normalizeShortcut(preferences.shortcut !== undefined ? preferences.shortcut : DEFAULT_SHORTCUT),
+        [signature],
+      );
+      const [draft, setDraft] = useState(baseShortcut);
+      const [recording, setRecording] = useState(false);
+      const [error, setError] = useState('');
+      useEffect(() => {
+        setDraft(baseShortcut);
+        setRecording(false);
+        setError('');
+      }, [baseShortcut]);
+      const sectionBusy = busy === 'shortcut';
+      const label = shortcutLabel(draft);
+      const dirty = JSON.stringify(draft) !== JSON.stringify(baseShortcut);
+      const stopRecording = () => {
+        setRecording(false);
+        setError('');
+      };
+      /**
+       * Capture a keydown while recording: modifiers alone are previewed implicitly (the none), and
+       * a complete, valid combination commits to the draft. The event is consumed so the input
+       * component's global shortcut never sees the settings-page keystroke.
+       * @param {any} event - React keyboard event.
+       * @returns {void}
+       */
+      const capture = (event) => {
+        if (!recording) return;
+        if (typeof event.preventDefault === 'function') event.preventDefault();
+        if (typeof event.stopPropagation === 'function') event.stopPropagation();
+        const code = typeof event.code === 'string' ? event.code : '';
+        if (code === 'Escape') {
+          stopRecording();
+          return;
+        }
+        if (code === '' || BARE_MODIFIER_CODES.has(code)) return;
+        const candidate = shortcutFromEvent(event);
+        const problem = shortcutProblem(candidate);
+        if (problem === 'bare') {
+          setError(translateFn('shortcut.errorBare'));
+          return;
+        }
+        if (problem !== '') {
+          setError(translateFn('shortcut.errorModifier'));
+          return;
+        }
+        setDraft(candidate);
+        setError('');
+        setRecording(false);
+      };
+      const keyUp = (event) => {
+        if (!recording) return;
+        if (typeof event.preventDefault === 'function') event.preventDefault();
+        if (typeof event.stopPropagation === 'function') event.stopPropagation();
+      };
+      const save = () => {
+        if (shortcutProblem(draft) !== '') {
+          setError(translateFn('shortcut.errorModifier'));
+          return;
+        }
+        void onSave({ shortcut: draft });
+      };
+      return h(
+        'section',
+        { className: 'bvi-card', 'data-bvi': 'shortcut' },
+        h('h4', { className: 'bvi-card__title' }, translateFn('shortcut.title')),
+        h('p', { className: 'bvi-hint' }, translateFn('shortcut.hint')),
+        h(
+          'label',
+          { className: 'bvi-check' },
+          h('input', {
+            type: 'checkbox',
+            'data-bvi': 'shortcut-enabled',
+            checked: draft.enabled,
+            disabled: sectionBusy,
+            onChange: (event) => setDraft({ ...draft, enabled: event.target.checked }),
+          }),
+          h('span', { className: 'bvi-hint' }, translateFn('shortcut.enabled')),
+        ),
+        h(
+          'div',
+          { className: 'bvi-row bvi-row--between' },
+          h(
+            'span',
+            { className: 'bvi-shortcut-label', 'data-bvi': 'shortcut-label' },
+            label === '' ? translateFn('shortcut.unset') : translateFn('shortcut.current', { label }),
+          ),
+          h(
+            'span',
+            { className: 'bvi-recorder' },
+            h(
+              'button',
+              {
+                type: 'button',
+                className: 'bvi-button bvi-button--ghost' + (recording ? ' bvi-recorder--active' : ''),
+                'data-bvi': 'shortcut-record',
+                'aria-pressed': recording ? 'true' : 'false',
+                disabled: sectionBusy,
+                onClick: () => {
+                  if (recording) {
+                    stopRecording();
+                    return;
+                  }
+                  setError('');
+                  setRecording(true);
+                },
+                onKeyDown: capture,
+                onKeyUp: keyUp,
+                onBlur: () => {
+                  if (recording) stopRecording();
+                },
+              },
+              recording ? translateFn('shortcut.recording') : translateFn('shortcut.record'),
+            ),
+            h(
+              'button',
+              {
+                type: 'button',
+                className: 'bvi-button bvi-button--ghost',
+                'data-bvi': 'shortcut-clear',
+                disabled: sectionBusy,
+                onClick: () => {
+                  setDraft({ ...DEFAULT_SHORTCUT });
+                  setRecording(false);
+                  setError('');
+                },
+              },
+              translateFn('shortcut.clear'),
+            ),
+          ),
+        ),
+        !draft.enabled && !recording ? h('p', { className: 'bvi-hint' }, translateFn('shortcut.disabledHint')) : null,
+        error !== ''
+          ? h('p', { className: 'bvi-error', role: 'alert', 'data-bvi': 'shortcut-error' }, error)
+          : null,
+        h(
+          'div',
+          { className: 'bvi-actions' },
+          h(
+            'button',
+            {
+              type: 'button',
+              className: 'bvi-button',
+              'data-bvi': 'shortcut-save',
+              disabled: sectionBusy || !dirty,
+              onClick: save,
+            },
+            sectionBusy ? translateFn('saving') : translateFn('shortcut.save'),
           ),
         ),
       );
@@ -1304,6 +1752,10 @@ window.__ModuleLoader__.load({
         () => run('preferences:hint', () => servicePost('/preferences', { hintDismissed: false }), 'preferences.hintReset'),
         [run],
       );
+      const onSaveShortcut = useCallback(
+        (patch) => run('shortcut', () => servicePost('/preferences', patch), 'shortcut.saved'),
+        [run],
+      );
 
       if (state === null) {
         return h(
@@ -1355,6 +1807,7 @@ window.__ModuleLoader__.load({
         h(CloudSection, { state, t: translateFn, busy, onSave: onSaveCloud }),
         h(LocalSection, { state, t: translateFn, busy, onVariant, onPrepare, onCancel }),
         h(PreferencesSection, { state, t: translateFn, busy, onSave: onSavePreferences, onResetHint }),
+        h(ShortcutSection, { state, t: translateFn, busy, onSave: onSaveShortcut }),
         h(NotesSection, { t: translateFn }),
       );
     }
@@ -1428,9 +1881,20 @@ window.__ModuleLoader__.load({
         failureText,
         SettingsPage,
         SettingsBody,
+        DependencySection,
+        SelectionSection,
+        CloudSection,
+        LocalSection,
         CloudCard,
         LocalCard,
         PreferencesSection,
+        ShortcutSection,
+        DEFAULT_SHORTCUT,
+        normalizeShortcut,
+        shortcutCodeLabel,
+        shortcutLabel,
+        shortcutProblem,
+        isInstalledPhase,
         styleText: () => CSS_TEXT,
       },
     };

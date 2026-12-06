@@ -38,6 +38,7 @@ const STATE = {
       location: 'cloud',
       languages: ['auto', 'zh', 'en'],
       preparation: { phase: 'ready' },
+      streaming: false,
     },
     {
       id: 'bvi-local-sensevoice',
@@ -45,6 +46,7 @@ const STATE = {
       location: 'host-local',
       languages: ['auto', 'zh', 'en'],
       preparation: { phase: 'ready' },
+      streaming: false,
     },
   ],
   selection: { providerId: 'bvi-cloud-openai', language: 'zh' },
@@ -62,6 +64,7 @@ const STATE = {
       env: ['OPENAI_API_KEY'],
       docs: 'https://platform.openai.com/docs/guides/speech-to-text',
       configured: true,
+      streaming: false,
       fields: [
         {
           key: 'apiKey',
@@ -105,6 +108,7 @@ const STATE = {
       },
       downloadSources: ['https://huggingface.co', 'https://hf-mirror.com'],
       install: { phase: 'ready' },
+      streaming: false,
     },
   ],
   preferences: {
@@ -113,8 +117,51 @@ const STATE = {
     cancelDistancePx: 72,
     hintDismissed: false,
     composerHint: true,
+    streaming: true,
+    shortcut: { enabled: false, code: 'Space', ctrl: true, alt: false, shift: true, meta: false },
   },
   limits: { maxAudioBytes: 4 * 1024 * 1024, maxDurationSeconds: 120 },
+}
+
+/**
+ * @returns {any} state with a second cloud provider whose credentials are all optional.
+ */
+function stateWithOptionalProvider() {
+  const state = structuredClone(STATE)
+  state.cloud.push({
+    id: 'bvi-cloud-openai-compat',
+    name: { zh: 'OpenAI 兼容服务', en: 'OpenAI-compatible' },
+    languages: ['auto'],
+    env: [],
+    docs: 'https://example.test/compat',
+    configured: true,
+    streaming: false,
+    fields: [
+      { key: 'apiKey', type: 'secret', required: false, label: { zh: 'API Key', en: 'API key' } },
+      { key: 'baseURL', type: 'url', default: 'http://127.0.0.1:8000/v1', label: { zh: '服务地址', en: 'Base URL' } },
+      { key: 'model', type: 'text', label: { zh: '兼容模型', en: 'Compat model' } },
+    ],
+  })
+  state.config['bvi-cloud-openai-compat'] = {
+    configured: true,
+    fields: { baseURL: 'http://127.0.0.1:8000/v1', model: 'x-asr' },
+  }
+  return state
+}
+
+/**
+ * @returns {any} state with two local models: one unprepared, one ready and streaming-capable.
+ */
+function stateWithTwoLocalModels() {
+  const state = structuredClone(STATE)
+  state.local[0].install = { phase: 'unprepared' }
+  const streaming = structuredClone(state.local[0])
+  streaming.id = 'bvi-local-x-asr'
+  streaming.name = { zh: 'X-ASR 流式识别', en: 'X-ASR streaming' }
+  streaming.streaming = true
+  streaming.install = { phase: 'ready' }
+  state.local.push(streaming)
+  return state
 }
 
 /**
@@ -247,13 +294,16 @@ test('apply registers the dictionaries, the stylesheet and the bundle configurat
 test('the page renders every section from the service state', async () => {
   const { render } = setupClient()
   const body = await render()
-  for (const expected of ['依赖状态', '默认服务', '云端识别服务', '本地识别模型', '交互偏好', '说明']) {
+  for (const expected of ['依赖状态', '默认服务', '云端识别服务', '本地识别模型', '交互偏好', '快捷键', '说明']) {
     assert.ok(body.includes(expected), `page text is missing ${expected}`)
   }
   assert.ok(body.includes('已配置'), 'the configured badge')
   assert.ok(body.includes('Small int8'), 'the local variant label')
   assert.ok(body.includes('首次使用提示'), 'the preferences section')
   assert.ok(body.includes('长按触发时长'), 'the hold delay preference')
+  assert.ok(body.includes('实时显示识别文字'), 'the live streaming display toggle')
+  assert.ok(body.includes('录制组合键'), 'the shortcut recorder')
+  assert.ok(body.includes('Ctrl+Shift+Space'), 'the default shortcut label')
 })
 
 test('the selection controls call the service routes', async () => {
@@ -293,6 +343,7 @@ test('the preferences form persists composerHint and the hold parameters', async
     holdDelayMs: 280,
     cancelDistancePx: 72,
     composerHint: false,
+    streaming: true,
   })
 })
 
@@ -387,7 +438,201 @@ test('the summary view reflects the last loaded state and the page follows the a
 
   const english = setupClient({ localeActive: 'en' })
   const body = await english.render()
-  for (const expected of ['Dependency', 'Default recognizer', 'Cloud recognizers', 'Local models', 'Composer behaviour']) {
+  for (const expected of ['Dependency', 'Default recognizer', 'Cloud recognizers', 'Local models', 'Composer behaviour', 'Keyboard shortcut']) {
     assert.ok(body.includes(expected), `english page text is missing ${expected}`)
   }
+})
+
+test('cloud section is master-detail: only the selected provider renders a detail card', async () => {
+  const fixture = setupClient({ state: stateWithOptionalProvider() })
+  await fixture.render()
+  const items = fixture.react.findAllByTestId('cloud-item')
+  assert.deepEqual(items.map((item) => item.props['data-provider']), ['bvi-cloud-openai', 'bvi-cloud-openai-compat'])
+  assert.equal(items[0].props['aria-pressed'], 'true', 'the current selection is preselected')
+  assert.equal(items[1].props['aria-pressed'], 'false')
+  assert.equal(fixture.react.findAllByTestId('cloud-card').length, 1, 'only one provider detail is mounted')
+  assert.equal(fixture.react.findByTestId('cloud-card').props['data-provider'], 'bvi-cloud-openai')
+  assert.equal(fixture.react.text().includes('兼容模型'), false, 'the unselected provider card is not rendered')
+
+  items[1].props.onClick()
+  await flush()
+  assert.equal(fixture.react.findByTestId('cloud-card').props['data-provider'], 'bvi-cloud-openai-compat')
+  assert.equal(fixture.react.findByTestId('cloud-item').props['aria-pressed'], 'false')
+  assert.ok(fixture.react.text().includes('兼容模型'), 'the selected provider expands its fields')
+})
+
+test('optional-credential fields render as optional and an empty key is not sent', async () => {
+  const fixture = setupClient({ state: stateWithOptionalProvider() })
+  await fixture.render()
+  fixture.react.findAllByTestId('cloud-item')[1].props.onClick()
+  await flush()
+  const body = fixture.react.text()
+  assert.ok(body.includes('可选'), 'optional fields carry the optional badge')
+  assert.equal(body.includes('必填'), false, 'an optional field never renders the required badge')
+  const fields = fixture.react.findAllByTestId('cloud-field')
+  const apiKey = fields.find((field) => field.props['data-field'] === 'apiKey')
+  assert.equal(apiKey.props.type, 'password')
+  assert.equal(apiKey.props.placeholder, '可选，留空即可')
+
+  // Editing another field makes the form dirty; the empty optional key is never submitted.
+  const model = fields.find((field) => field.props['data-field'] === 'model')
+  model.props.onChange({ target: { value: 'another-model' } })
+  await flush()
+  const save = fixture.react.findByTestId('cloud-save')
+  assert.equal(save.props.disabled, false)
+  save.props.onClick()
+  await flush()
+  const configCall = fixture.fetchStub.calls.find((call) => call.method === 'POST' && call.url === `${API_BASE}/config`)
+  assert.deepEqual(configCall.json, { providerId: 'bvi-cloud-openai-compat', values: { model: 'another-model' } })
+})
+
+test('the live streaming display toggle is saved with the other preferences', async () => {
+  const fixture = setupClient()
+  await fixture.render()
+  assert.ok(fixture.react.text().includes('实时显示识别文字'))
+  const toggle = fixture.react.findByTestId('preference-streaming')
+  assert.equal(toggle.props.checked, true)
+  toggle.props.onChange({ target: { checked: false } })
+  await flush()
+  fixture.react.findByTestId('preferences-save').props.onClick()
+  await flush()
+  const call = fixture.fetchStub.calls.find((entry) => entry.method === 'POST' && entry.url === `${API_BASE}/preferences`)
+  assert.equal(call.json.streaming, false)
+})
+
+test('the shortcut recorder captures keydown/keyup, shows the combination and saves it', async () => {
+  const fixture = setupClient()
+  await fixture.render()
+  assert.ok(fixture.react.text().includes('Ctrl+Shift+Space'), 'the default combination is displayed')
+  const record = fixture.react.findByTestId('shortcut-record')
+  assert.equal(record.props['aria-pressed'], 'false')
+  record.props.onClick()
+  await flush()
+  assert.equal(fixture.react.findByTestId('shortcut-record').props['aria-pressed'], 'true', 'recording starts')
+
+  let consumed = 0
+  const event = {
+    code: 'KeyV',
+    ctrlKey: true,
+    altKey: false,
+    shiftKey: false,
+    metaKey: false,
+    preventDefault: () => {
+      consumed += 1
+    },
+    stopPropagation: () => {
+      consumed += 1
+    },
+  }
+  const capturing = fixture.react.findByTestId('shortcut-record')
+  capturing.props.onKeyDown(event)
+  capturing.props.onKeyUp(event)
+  assert.ok(consumed >= 2, 'the recorder consumes the keystroke instead of letting the global shortcut see it')
+  await flush()
+  assert.equal(fixture.react.findByTestId('shortcut-record').props['aria-pressed'], 'false', 'capture finished')
+  assert.ok(fixture.react.text().includes('Ctrl+V'), 'the captured combination is displayed')
+
+  const save = fixture.react.findByTestId('shortcut-save')
+  assert.equal(save.props.disabled, false)
+  save.props.onClick()
+  await flush()
+  const call = fixture.fetchStub.calls.find(
+    (entry) => entry.method === 'POST' && entry.url === `${API_BASE}/preferences` && entry.json.shortcut !== undefined,
+  )
+  assert.deepEqual(call.json, {
+    shortcut: { enabled: true, code: 'KeyV', ctrl: true, alt: false, shift: false, meta: false },
+  })
+})
+
+test('the shortcut recorder rejects bare combinations, cancels on Escape and clears', async () => {
+  const fixture = setupClient()
+  await fixture.render()
+  fixture.react.findByTestId('shortcut-record').props.onClick()
+  await flush()
+
+  fixture.react.findByTestId('shortcut-record').props.onKeyDown({
+    code: 'KeyV',
+    ctrlKey: false,
+    altKey: false,
+    shiftKey: false,
+    metaKey: false,
+    preventDefault() {},
+    stopPropagation() {},
+  })
+  await flush()
+  assert.ok(fixture.react.text().includes('没有 Ctrl/Alt/Meta'), 'a bare letter is rejected with an explanation')
+  assert.equal(fixture.react.findByTestId('shortcut-record').props['aria-pressed'], 'true', 'still recording')
+
+  fixture.react.findByTestId('shortcut-record').props.onKeyDown({
+    code: 'ShiftLeft',
+    ctrlKey: false,
+    altKey: false,
+    shiftKey: true,
+    metaKey: false,
+    preventDefault() {},
+    stopPropagation() {},
+  })
+  await flush()
+  assert.equal(fixture.react.findByTestId('shortcut-record').props['aria-pressed'], 'true', 'a bare modifier never commits')
+
+  fixture.react.findByTestId('shortcut-record').props.onKeyDown({
+    code: 'Escape',
+    ctrlKey: false,
+    altKey: false,
+    shiftKey: false,
+    metaKey: false,
+    preventDefault() {},
+    stopPropagation() {},
+  })
+  await flush()
+  assert.equal(fixture.react.findByTestId('shortcut-record').props['aria-pressed'], 'false', 'Escape stops recording')
+  assert.equal(fixture.react.findByTestId('shortcut-error'), undefined)
+
+  // F1–F12 work without Ctrl/Alt/Meta, and the enable checkbox is part of the saved object.
+  fixture.react.findByTestId('shortcut-record').props.onClick()
+  await flush()
+  fixture.react.findByTestId('shortcut-record').props.onKeyDown({
+    code: 'F2',
+    ctrlKey: false,
+    altKey: false,
+    shiftKey: false,
+    metaKey: false,
+    preventDefault() {},
+    stopPropagation() {},
+  })
+  await flush()
+  assert.ok(fixture.react.text().includes('F2'))
+  const save = fixture.react.findByTestId('shortcut-save')
+  save.props.onClick()
+  await flush()
+  const call = fixture.fetchStub.calls.find(
+    (entry) => entry.method === 'POST' && entry.url === `${API_BASE}/preferences` && entry.json.shortcut !== undefined,
+  )
+  assert.deepEqual(call.json, {
+    shortcut: { enabled: true, code: 'F2', ctrl: false, alt: false, shift: false, meta: false },
+  })
+
+  // Clearing restores the disabled default suggestion (a valid persisted shortcut).
+  fixture.react.findByTestId('shortcut-clear').props.onClick()
+  await flush()
+  assert.equal(fixture.react.findByTestId('shortcut-enabled').props.checked, false)
+  assert.ok(fixture.react.text().includes('Ctrl+Shift+Space'))
+  assert.equal(fixture.react.findByTestId('shortcut-save').props.disabled, true)
+})
+
+test('local section is master-detail and defaults to the first installed model', async () => {
+  const fixture = setupClient({ state: stateWithTwoLocalModels() })
+  await fixture.render()
+  const items = fixture.react.findAllByTestId('local-item')
+  assert.deepEqual(items.map((item) => item.props['data-provider']), ['bvi-local-sensevoice', 'bvi-local-x-asr'])
+  assert.equal(items[1].props['aria-pressed'], 'true', 'an installed model is preselected')
+  assert.equal(fixture.react.findAllByTestId('local-card').length, 1, 'only one model detail is mounted')
+  assert.equal(fixture.react.findByTestId('local-card').props['data-provider'], 'bvi-local-x-asr')
+  assert.equal(fixture.react.findByTestId('local-install'), undefined, 'a ready model offers no download')
+  assert.ok(fixture.react.text().includes('流式'), 'the list marks streaming-capable models')
+
+  items[0].props.onClick()
+  await flush()
+  assert.equal(fixture.react.findByTestId('local-card').props['data-provider'], 'bvi-local-sensevoice')
+  assert.ok(fixture.react.findByTestId('local-install'), 'the unprepared model shows the download button')
 })

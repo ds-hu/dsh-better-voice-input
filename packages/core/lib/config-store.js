@@ -54,6 +54,89 @@ function messageOf(error) {
   return error instanceof Error ? error.message : String(error)
 }
 
+/** `KeyboardEvent.code` values that are modifiers by themselves: never a valid trigger. */
+const MODIFIER_CODES = new Set([
+  'ShiftLeft',
+  'ShiftRight',
+  'ControlLeft',
+  'ControlRight',
+  'AltLeft',
+  'AltRight',
+  'MetaLeft',
+  'MetaRight',
+  'CapsLock',
+  'Fn',
+  'FnLock',
+  'NumLock',
+  'ScrollLock',
+  'Symbol',
+  'SymbolLock',
+])
+
+/** A shortcut code is one `KeyboardEvent.code` token written with letters/digits only. */
+const SHORTCUT_CODE_PATTERN = /^[A-Za-z0-9]{1,32}$/
+/** Function keys are the only trigger once every ctrl/alt/meta modifier is off. */
+const FUNCTION_KEY_PATTERN = /^F(?:[1-9]|1[0-2])$/
+/** The default shortcut suggestion: hold Ctrl+Shift+Space. */
+const DEFAULT_SHORTCUT = Object.freeze({
+  enabled: false,
+  code: 'Space',
+  ctrl: true,
+  alt: false,
+  shift: true,
+  meta: false,
+})
+
+/**
+ * @param {unknown} value - candidate shortcut.
+ * @returns {boolean} whether the complete object is a valid shortcut.
+ */
+function isValidShortcut(value) {
+  if (!isPlainObject(value)) return false
+  if (typeof value.enabled !== 'boolean') return false
+  for (const key of ['ctrl', 'alt', 'shift', 'meta']) {
+    if (typeof value[key] !== 'boolean') return false
+  }
+  if (typeof value.code !== 'string' || !SHORTCUT_CODE_PATTERN.test(value.code)) return false
+  if (MODIFIER_CODES.has(value.code)) return false
+  if (!value.ctrl && !value.alt && !value.meta && !FUNCTION_KEY_PATTERN.test(value.code)) return false
+  return true
+}
+
+/**
+ * Merge a (possibly partial) shortcut patch over one base object and keep only the known keys.
+ * @param {unknown} value - candidate shortcut.
+ * @param {Record<string, any>} base - complete shortcut used for missing keys.
+ * @returns {{ enabled: boolean, code: string, ctrl: boolean, alt: boolean, shift: boolean, meta: boolean }|undefined} merged shortcut, or undefined when invalid.
+ */
+function mergeShortcut(value, base) {
+  if (!isPlainObject(value)) return undefined
+  const candidate = {
+    enabled: value.enabled === undefined ? base.enabled : value.enabled,
+    code: value.code === undefined ? base.code : value.code,
+    ctrl: value.ctrl === undefined ? base.ctrl : value.ctrl,
+    alt: value.alt === undefined ? base.alt : value.alt,
+    shift: value.shift === undefined ? base.shift : value.shift,
+    meta: value.meta === undefined ? base.meta : value.meta,
+  }
+  return isValidShortcut(candidate) ? candidate : undefined
+}
+
+/**
+ * @param {Record<string, any>} value - shortcut object.
+ * @returns {{ enabled: boolean, code: string, ctrl: boolean, alt: boolean, shift: boolean, meta: boolean }} a fresh copy safe to persist.
+ */
+function shortcutCopy(value) {
+  return {
+    enabled: value.enabled,
+    code: value.code,
+    ctrl: value.ctrl,
+    alt: value.alt,
+    shift: value.shift,
+    meta: value.meta,
+  }
+}
+
 /**
  * Per-key preference validation. The same rules serve the tolerant read path (invalid entries
  * fall back to the default) and the strict write path (`sanitizePreferences` rejects them).
@@ -80,6 +163,14 @@ const PREFERENCE_RULES = Object.freeze({
     valid: (value) => typeof value === 'boolean',
     describe: 'a boolean',
   },
+  streaming: {
+    valid: (value) => typeof value === 'boolean',
+    describe: 'a boolean',
+  },
+  shortcut: {
+    valid: isValidShortcut,
+    describe: 'a shortcut object ({ enabled, code, ctrl, alt, shift, meta })',
+  },
 })
 
 /**
@@ -92,6 +183,8 @@ export function defaultPreferences() {
     cancelDistancePx: 72,
     hintDismissed: false,
     composerHint: true,
+    streaming: true,
+    shortcut: shortcutCopy(DEFAULT_SHORTCUT),
   }
 }
 
@@ -145,6 +238,12 @@ function readPreferences(value) {
   if (!isPlainObject(value)) throw new ConfigError('invalid-config', 'config.preferences must be a JSON object')
   for (const [key, rule] of Object.entries(PREFERENCE_RULES)) {
     const candidate = value[key]
+    if (key === 'shortcut') {
+      // A partial stored shortcut is merged over the default; an invalid one falls back to it.
+      const merged = mergeShortcut(candidate, next.shortcut)
+      if (merged !== undefined) next.shortcut = merged
+      continue
+    }
     if (rule.valid(candidate)) next[key] = candidate
   }
   return next
@@ -321,6 +420,15 @@ export function sanitizePreferences(patch, base = defaultPreferences()) {
   for (const [key, rule] of Object.entries(PREFERENCE_RULES)) {
     const value = patch[key]
     if (value === undefined) continue
+    if (key === 'shortcut') {
+      // Partial shortcut patches merge over the current value; unknown keys are dropped.
+      const merged = mergeShortcut(value, next.shortcut)
+      if (merged === undefined) {
+        throw new ConfigError('invalid-preferences', `preferences.shortcut must be ${rule.describe}`)
+      }
+      next.shortcut = merged
+      continue
+    }
     if (!rule.valid(value)) {
       throw new ConfigError('invalid-preferences', `preferences.${key} must be ${rule.describe}`)
     }

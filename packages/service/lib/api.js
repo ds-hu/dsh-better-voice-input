@@ -8,6 +8,7 @@
  *
  * @module @ds-hu/dsh-bvi-service/lib/api
  */
+import { randomUUID } from 'node:crypto'
 import {
   ConfigError,
   MAX_WAV_BYTES,
@@ -31,6 +32,10 @@ export const ROUTES = Object.freeze({
   cancelPreparation: `${API_BASE}/cancel-preparation`,
   transcribe: `${API_BASE}/transcribe`,
   preferences: `${API_BASE}/preferences`,
+  streamStart: `${API_BASE}/stream/start`,
+  streamChunk: `${API_BASE}/stream/chunk`,
+  streamFinish: `${API_BASE}/stream/finish`,
+  streamCancel: `${API_BASE}/stream/cancel`,
 })
 
 /** Per-request intake limits; the service may tighten `MAX_WAV_BYTES` but not raise it. */
@@ -39,6 +44,14 @@ export const DEFAULT_LIMITS = Object.freeze({ maxAudioBytes: MAX_WAV_BYTES, maxD
 export const MAX_JSON_BODY_BYTES = 64 * 1024
 /** Largest raw body the transcribe route buffers (canonical WAV or its JSON/base64 form). */
 export const MAX_TRANSCRIBE_BODY_BYTES = 8 * 1024 * 1024
+/** Largest single raw PCM16LE chunk a live session accepts. */
+export const MAX_STREAM_CHUNK_BYTES = 1024 * 1024
+/** Concurrent live sessions one service instance allows. */
+export const MAX_STREAM_SESSIONS = 4
+/** How long a live session may stay idle before it is disposed. */
+export const STREAM_IDLE_TIMEOUT_MS = 120_000
+/** Sample rate of the live PCM16LE stream the browser sends. */
+export const STREAM_SAMPLE_RATE = 16_000
 /** Longest single provider setting value accepted from the browser. */
 const MAX_SETTING_LENGTH = 4096
 /** Longest provider error detail relayed to the browser. */
@@ -199,6 +212,7 @@ function normalizeCloudRecord(record) {
     env: stringArray(record?.env),
     languages: stringArray(record?.languages ?? info.languages),
     docs: isFilled(record?.docs) ? record.docs : '',
+    streaming: isPlainObject(record) && record.streaming === true,
   }
 }
 
@@ -248,6 +262,7 @@ function normalizeLocalRecord(record) {
     defaultVariant,
     ...(setupEstimate === undefined ? {} : { setupEstimate }),
     downloadSources: stringArray(record?.downloadSources),
+    streaming: isPlainObject(record) && record.streaming === true,
   }
 }
 
@@ -287,11 +302,12 @@ export function normalizePreparation(preparation) {
 
 /**
  * @param {unknown} value - official provider list.
- * @returns {Array<{ id: string, name: string, location: string, languages: string[], preparation: Record<string, any> }>} browser-safe provider views.
+ * @param {Set<string>} streamingIds - catalog ids that declared live streaming support.
+ * @returns {Array<{ id: string, name: string, location: string, languages: string[], preparation: Record<string, any>, streaming: boolean }>} browser-safe provider views.
  */
-function providerViews(providers) {
+function providerViews(providers, streamingIds) {
   if (!Array.isArray(providers)) return []
-  /** @type {Array<{ id: string, name: string, location: string, languages: string[], preparation: Record<string, any> }>} */
+  /** @type {Array<{ id: string, name: string, location: string, languages: string[], preparation: Record<string, any>, streaming: boolean }>} */
   const views = []
   for (const provider of providers) {
     if (!isPlainObject(provider) || !isFilled(provider.id)) continue
@@ -301,6 +317,7 @@ function providerViews(providers) {
       location: provider.location === 'host-local' ? 'host-local' : 'cloud',
       languages: stringArray(provider.languages),
       preparation: normalizePreparation(provider.preparation),
+      streaming: streamingIds.has(provider.id),
     })
   }
   return views
@@ -323,6 +340,12 @@ function cloudView(record, config, env) {
     if (!isFilled(value)) continue
     configuredFields[field.key] = field.type === 'secret' ? maskSecret(value) : value
   }
+  // Configured means "the provider can be selected": every required field is filled. Vendors whose
+  // credentials are all optional (openai-compatible self-hosted endpoints) are configured once any
+  // effective value exists, so a key-less self-hosted setup does not stay "not configured" forever.
+  const requiredFields = record.fields.filter((field) => field.required === true)
+  const anyValue = Object.keys(settings).length > 0
+  const configured = missing.length === 0 && (requiredFields.length > 0 || anyValue || record.fields.length === 0)
   return {
     view: {
       id: record.id,
@@ -331,9 +354,10 @@ function cloudView(record, config, env) {
       env: record.env,
       fields: record.fields,
       docs: record.docs,
-      configured: missing.length === 0,
+      configured,
+      streaming: record.streaming === true,
     },
-    configured: missing.length === 0,
+    configured,
     fields: configuredFields,
   }
 }
@@ -363,6 +387,7 @@ function localView(record, config, registered) {
     ...(record.setupEstimate === undefined ? {} : { setupEstimate: record.setupEstimate }),
     downloadSources,
     install: registered === undefined ? { phase: 'unprepared' } : normalizePreparation(registered.preparation),
+    streaming: record.streaming === true,
   }
 }
 
@@ -520,6 +545,12 @@ export function createApi(options) {
       ? Number(options.limits.maxDurationSeconds)
       : DEFAULT_LIMITS.maxDurationSeconds,
   }
+  // Test seam for the idle TTL (the 120 s constant would otherwise make the test wait); the
+  // session cap itself is always the contract constant.
+  const sessionIdleTimeoutMs =
+    Number.isFinite(options.sessionIdleTimeoutMs) && Number(options.sessionIdleTimeoutMs) > 0
+      ? Number(options.sessionIdleTimeoutMs)
+      : STREAM_IDLE_TIMEOUT_MS
   /** @type {{ cloudRef: unknown, localRef: unknown, cloud: Array<Record<string, any>>, local: Array<Record<string, any>> }} */
   const cache = { cloudRef: undefined, localRef: undefined, cloud: [], local: [] }
 
@@ -611,16 +642,22 @@ export function createApi(options) {
     const configView = {}
     /** @type {Array<Record<string, any>>} */
     const cloud = []
+    /** @type {Set<string>} */
+    const streamingIds = new Set()
     for (const record of cloudRecords()) {
       const view = cloudView(record, config, env)
       cloud.push(view.view)
+      if (record.streaming === true) streamingIds.add(record.id)
       configView[record.id] = { configured: view.configured, fields: view.fields }
     }
-    const local = localRecords().map((record) => localView(record, config, registeredById.get(record.id)))
+    const local = localRecords().map((record) => {
+      if (record.streaming === true) streamingIds.add(record.id)
+      return localView(record, config, registeredById.get(record.id))
+    })
     return {
       ok: true,
       dependency: { speechToText: snapshot !== null },
-      providers: snapshot === null ? [] : providerViews(snapshot.providers),
+      providers: snapshot === null ? [] : providerViews(snapshot.providers, streamingIds),
       selection: snapshot === null ? { providerId: '', language: 'auto' } : snapshot.selection,
       config: configView,
       cloud,
@@ -822,5 +859,261 @@ export function createApi(options) {
     return await state()
   }
 
-  return { state, saveConfig, select, prepare, cancelPreparation, transcribe, savePreferences }
+  /* ================================================================ */
+  /* live streaming sessions (v0.2 relay to provider.bviStreaming)     */
+  /* ================================================================ */
+
+  /**
+   * One live session: the provider-owned handle plus the relay bookkeeping the service caps.
+   * @typedef {{ id: string, providerId: string, language: string, handle: { push: Function, finish: Function, cancel: Function },
+   *   bytes: number, partial: string, startedAt: number, timer: any }} StreamSession
+   */
+
+  /** @type {Map<string, StreamSession>} */
+  const sessions = new Map()
+
+  /**
+   * @param {StreamSession} session - live session.
+   * @returns {void}
+   */
+  function clearSessionTimer(session) {
+    if (session.timer !== null && session.timer !== undefined) {
+      clearTimeout(session.timer)
+      session.timer = null
+    }
+  }
+
+  /**
+   * (Re)arm the idle TTL. The timer is unref'd so a forgotten session never keeps the host alive.
+   * @param {StreamSession} session - live session.
+   * @returns {void}
+   */
+  function armSessionTimer(session) {
+    clearSessionTimer(session)
+    session.timer = setTimeout(() => {
+      void expireStream(session.id)
+    }, sessionIdleTimeoutMs)
+    if (typeof session.timer?.unref === 'function') session.timer.unref()
+  }
+
+  /**
+   * @param {StreamSession} session - live session being released.
+   * @returns {Promise<void>} resolves after the provider handle was aborted.
+   */
+  async function releaseStream(session) {
+    clearSessionTimer(session)
+    try {
+      await session.handle.cancel()
+    } catch (error) {
+      logger.warn('bvi-service: streaming session cancel failed', error)
+    }
+  }
+
+  /**
+   * @param {string} sessionId - expired session id.
+   * @returns {Promise<void>} resolves after the session is disposed.
+   */
+  async function expireStream(sessionId) {
+    const session = sessions.get(sessionId)
+    if (session === undefined) return
+    sessions.delete(sessionId)
+    await releaseStream(session)
+  }
+
+  /**
+   * @param {unknown} sessionId - query parameter value.
+   * @returns {StreamSession} the live session.
+   * @throws {ApiError} when the session is missing or already disposed.
+   */
+  function takeStream(sessionId) {
+    const id = typeof sessionId === 'string' ? sessionId : ''
+    if (id === '') throw new ApiError(400, 'invalid-session', 'session query parameter is required')
+    const session = sessions.get(id)
+    if (session === undefined) {
+      throw new ApiError(404, 'stream-unknown', `streaming session is unknown or expired: ${id}`)
+    }
+    return session
+  }
+
+  /**
+   * @param {unknown} value - provider object pinned by `speech.resolve()`.
+   * @returns {string} registered provider id for the response.
+   */
+  function providerIdOf(value) {
+    if (isPlainObject(value) && isPlainObject(value.info) && isFilled(value.info.id)) return value.info.id
+    return ''
+  }
+
+  /**
+   * Open one live session on a provider that declares streaming support.
+   * @param {Record<string, any>} [body] - `{ providerId?, language? }`.
+   * @returns {Promise<{ ok: true, sessionId: string, providerId: string, language: string, sampleRate: number }>} session facts.
+   */
+  async function startStream(body) {
+    const payload = isPlainObject(body) ? body : {}
+    const speech = requireSpeech()
+    const language = optionalText(payload, 'language')
+    const requestedProviderId = optionalText(payload, 'providerId')
+    /** @type {{ audio: Uint8Array, language?: string, providerId?: string }} */
+    const resolution = { audio: new Uint8Array(0) }
+    if (language !== undefined) resolution.language = language
+    if (requestedProviderId !== undefined) resolution.providerId = requestedProviderId
+    let spec
+    try {
+      spec = speech.resolve(resolution)
+    } catch (error) {
+      throw mapSpeechFailure(error)
+    }
+    const provider = spec !== undefined ? spec.provider : undefined
+    const streaming = provider !== undefined && provider.bviStreaming !== undefined ? provider.bviStreaming : undefined
+    const resolvedId = providerIdOf(provider) !== '' ? providerIdOf(provider) : (requestedProviderId ?? '')
+    if (
+      streaming === undefined ||
+      streaming === null ||
+      typeof streaming.start !== 'function'
+    ) {
+      throw new ApiError(409, 'streaming-unavailable', `provider ${resolvedId || 'selection'} does not support live streaming`)
+    }
+    if (sessions.size >= MAX_STREAM_SESSIONS) {
+      throw new ApiError(429, 'stream-limit', `too many live streaming sessions (max ${MAX_STREAM_SESSIONS})`)
+    }
+    const startOptions = { language: isFilled(spec?.language) ? spec.language : language !== undefined ? language : 'auto' }
+    /** @type {{ push?: unknown, finish?: unknown, cancel?: unknown }} */
+    let handle
+    try {
+      handle = await streaming.start(startOptions)
+    } catch (error) {
+      throw mapSpeechFailure(error)
+    }
+    if (
+      !isPlainObject(handle) ||
+      typeof handle.push !== 'function' ||
+      typeof handle.finish !== 'function' ||
+      typeof handle.cancel !== 'function'
+    ) {
+      if (isPlainObject(handle) && typeof handle.cancel === 'function') {
+        try {
+          await handle.cancel()
+        } catch {
+          /* an invalid handle gets one best-effort cleanup */
+        }
+      }
+      throw new ApiError(502, 'streaming-failed', `provider ${resolvedId || 'selection'} returned an invalid streaming handle`)
+    }
+    const sessionId = randomUUID()
+    /** @type {StreamSession} */
+    const session = {
+      id: sessionId,
+      providerId: resolvedId,
+      language: startOptions.language,
+      handle: /** @type {any} */ (handle),
+      bytes: 0,
+      partial: '',
+      startedAt: Date.now(),
+      timer: null,
+    }
+    sessions.set(sessionId, session)
+    armSessionTimer(session)
+    return {
+      ok: true,
+      sessionId,
+      providerId: resolvedId,
+      language: startOptions.language,
+      sampleRate: STREAM_SAMPLE_RATE,
+    }
+  }
+
+  /**
+   * Push one raw PCM16LE chunk into a live session.
+   * @param {string} sessionId - live session id.
+   * @param {unknown} bytes - raw PCM16LE mono 16 kHz chunk.
+   * @returns {Promise<{ ok: true, partial: string, bytes: number }>} cumulative partial transcript and accepted byte count.
+   */
+  async function pushStream(sessionId, bytes) {
+    const session = takeStream(sessionId)
+    if (!(bytes instanceof Uint8Array)) {
+      throw new ApiError(400, 'invalid-body', 'audio chunk must be a Uint8Array')
+    }
+    if (bytes.byteLength === 0) throw new ApiError(400, 'stream-chunk-empty', 'audio chunk is empty')
+    const total = session.bytes + bytes.byteLength
+    if (total > limits.maxAudioBytes) {
+      throw new ApiError(413, 'stream-too-large', `streaming audio exceeds ${limits.maxAudioBytes} bytes`)
+    }
+    /** @type {any} */
+    let result
+    try {
+      result = await session.handle.push(bytes)
+    } catch (error) {
+      throw mapSpeechFailure(error)
+    }
+    session.bytes = total
+    if (typeof result?.partial === 'string') session.partial = result.partial
+    armSessionTimer(session)
+    return { ok: true, partial: session.partial, bytes: session.bytes }
+  }
+
+  /**
+   * Finish one live session and return its final transcript.
+   * @param {string} sessionId - live session id.
+   * @returns {Promise<{ ok: true, text: string, audioSeconds: number, inferenceSeconds: number }>} final transcript.
+   */
+  async function finishStream(sessionId) {
+    const session = takeStream(sessionId)
+    sessions.delete(session.id)
+    clearSessionTimer(session)
+    /** @type {any} */
+    let result
+    try {
+      result = await session.handle.finish()
+    } catch (error) {
+      await releaseStream(session)
+      throw mapSpeechFailure(error)
+    }
+    return {
+      ok: true,
+      text: typeof result?.text === 'string' ? result.text : '',
+      audioSeconds: secondsOf(result?.audioSeconds, session.bytes / (STREAM_SAMPLE_RATE * 2)),
+      inferenceSeconds: secondsOf(result?.inferenceSeconds, Math.max(0, Date.now() - session.startedAt) / 1000),
+    }
+  }
+
+  /**
+   * Abort one live session; repeated cancels are successful no-ops.
+   * @param {string} sessionId - live session id.
+   * @returns {Promise<{ ok: true }>} acknowledgement.
+   */
+  async function cancelStream(sessionId) {
+    const id = typeof sessionId === 'string' ? sessionId : ''
+    if (id === '') throw new ApiError(400, 'invalid-session', 'session query parameter is required')
+    const session = sessions.get(id)
+    if (session === undefined) return { ok: true }
+    sessions.delete(id)
+    await releaseStream(session)
+    return { ok: true }
+  }
+
+  /**
+   * Abort every live session; called when the service row is disposed.
+   * @returns {Promise<void>} resolves after every provider handle settled.
+   */
+  async function dispose() {
+    const pending = [...sessions.values()]
+    sessions.clear()
+    await Promise.allSettled(pending.map((session) => releaseStream(session)))
+  }
+
+  return {
+    state,
+    saveConfig,
+    select,
+    prepare,
+    cancelPreparation,
+    transcribe,
+    savePreferences,
+    startStream,
+    pushStream,
+    finishStream,
+    cancelStream,
+    dispose,
+  }
 }

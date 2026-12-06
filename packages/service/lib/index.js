@@ -20,6 +20,7 @@ import {
   API_BASE,
   ApiError,
   MAX_JSON_BODY_BYTES,
+  MAX_STREAM_CHUNK_BYTES,
   MAX_TRANSCRIBE_BODY_BYTES,
   ROUTES,
   createApi,
@@ -268,6 +269,46 @@ async function readTranscribeRequest(request) {
 }
 
 /**
+ * Read the `session` query parameter of a live-streaming route.
+ * @param {Request} request - browser request.
+ * @returns {string} live session id.
+ * @throws {ApiError} when the parameter is missing.
+ */
+function sessionIdOf(request) {
+  const session = new URL(request.url).searchParams.get('session')
+  if (session === null || session === '') throw new ApiError(400, 'invalid-session', 'session query parameter is required')
+  return session
+}
+
+/**
+ * Read one raw PCM16LE chunk from a live-streaming request.
+ * @param {Request} request - browser request.
+ * @returns {Promise<Uint8Array>} raw chunk bytes.
+ * @throws {ApiError} for an unsupported media type, oversized or empty chunk.
+ */
+async function readStreamChunk(request) {
+  const contentType = String(request.headers.get('content-type') ?? '').toLowerCase()
+  if (contentType !== '' && !contentType.startsWith('application/octet-stream')) {
+    throw new ApiError(415, 'unsupported-media-type', 'stream chunks require Content-Type: application/octet-stream')
+  }
+  const declared = Number(request.headers.get('content-length'))
+  if (Number.isFinite(declared) && declared > MAX_STREAM_CHUNK_BYTES) {
+    throw new ApiError(413, 'body-too-large', `stream chunk exceeds ${MAX_STREAM_CHUNK_BYTES} bytes`)
+  }
+  let buffer
+  try {
+    buffer = new Uint8Array(await request.arrayBuffer())
+  } catch (error) {
+    throw new ApiError(400, 'invalid-body', 'stream chunk could not be read', { cause: error })
+  }
+  if (buffer.byteLength > MAX_STREAM_CHUNK_BYTES) {
+    throw new ApiError(413, 'body-too-large', `stream chunk exceeds ${MAX_STREAM_CHUNK_BYTES} bytes`)
+  }
+  if (buffer.byteLength === 0) throw new ApiError(400, 'stream-chunk-empty', 'audio chunk is empty')
+  return buffer
+}
+
+/**
  * Answer one route handler call with the shared error envelope.
  * @param {() => Promise<unknown>} run - business call.
  * @returns {Promise<Response>} JSON response.
@@ -285,7 +326,7 @@ async function respond(run) {
  * Mount the speech service row.
  * @param {any} ctx - host plugin context (Cordis).
  * @param {Record<string, any>} [config] - row config (the bundle patch supplies `dataRoot`).
- * @returns {Promise<void>} resolves after the catalogs and the seven routes are registered.
+ * @returns {Promise<void>} resolves after the catalogs and the eleven routes are registered.
  */
 export async function apply(ctx, config) {
   const logger = createLogger(ctx)
@@ -315,6 +356,14 @@ export async function apply(ctx, config) {
     ],
     [ROUTES.transcribe, ['POST'], async (request) => api.transcribe(await readTranscribeRequest(request))],
     [ROUTES.preferences, ['POST'], async (request) => api.savePreferences(await readJsonBody(request, MAX_JSON_BODY_BYTES))],
+    [ROUTES.streamStart, ['POST'], async (request) => api.startStream(await readJsonBody(request, MAX_JSON_BODY_BYTES))],
+    [
+      ROUTES.streamChunk,
+      ['POST'],
+      async (request) => api.pushStream(sessionIdOf(request), await readStreamChunk(request)),
+    ],
+    [ROUTES.streamFinish, ['POST'], async (request) => api.finishStream(sessionIdOf(request))],
+    [ROUTES.streamCancel, ['POST'], async (request) => api.cancelStream(sessionIdOf(request))],
   ]
   for (const [path, methods, handle] of routes) {
     ctx.effect(
@@ -328,6 +377,17 @@ export async function apply(ctx, config) {
       `bvi-service: ${path}`,
     )
   }
+  ctx.effect(
+    () => {
+      let disposed = false
+      return () => {
+        if (disposed) return
+        disposed = true
+        void api.dispose()
+      }
+    },
+    'bvi-service: streaming sessions',
+  )
   logger.info(
     `bvi-service: ${catalogs.cloud.length} cloud and ${catalogs.local.length} local providers, data in ${dataRoot}`,
   )

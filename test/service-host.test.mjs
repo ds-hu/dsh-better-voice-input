@@ -1,5 +1,5 @@
 /**
- * Service host contract: the row mounts seven exact Connection Fetch routes, resolves its data
+ * Service host contract: the row mounts eleven exact Connection Fetch routes, resolves its data
  * root from the row config (or the host `dshHomePath` helper), loads the catalogs tolerantly and
  * answers every request as JSON. The test drives the real routes with Fetch `Request`/`Response`
  * objects and a fake Cordis context, so request parsing, body limits and the error envelope are
@@ -29,6 +29,7 @@ function createHostContext(options = {}) {
   const disposers = []
   const services = {
     dshHomePath: options.homePath,
+    speechToText: options.speech,
   }
   const ctx = {
     records,
@@ -107,6 +108,54 @@ async function callRoute(ctx, path, fetchRequest) {
 }
 
 /**
+ * Fake official speech registry whose one provider implements the v0.2 streaming extension.
+ * @returns {any} registry with a call log.
+ */
+function createStreamingSpeech() {
+  const calls = { resolve: [], start: [], push: [], finish: [], cancel: 0 }
+  const provider = {
+    info: { id: 'bvi-local-x-asr', name: 'X-ASR', location: 'host-local', languages: ['auto', 'zh'] },
+    bviStreaming: {
+      async start(startOptions) {
+        calls.start.push(startOptions)
+        return {
+          async push(pcm) {
+            calls.push.push(pcm.byteLength)
+            return { partial: 'live-' + calls.push.length }
+          },
+          async finish() {
+            calls.finish.push(true)
+            return { text: '你好', audioSeconds: 2, inferenceSeconds: 0.4 }
+          },
+          async cancel() {
+            calls.cancel += 1
+          },
+        }
+      },
+    },
+  }
+  return {
+    calls,
+    snapshot: () => ({
+      providers: [
+        {
+          id: 'bvi-local-x-asr',
+          name: 'X-ASR',
+          location: 'host-local',
+          languages: ['auto', 'zh'],
+          preparation: { phase: 'ready' },
+        },
+      ],
+      selection: { providerId: 'bvi-local-x-asr', language: 'auto' },
+    }),
+    resolve: (resolveRequest) => {
+      calls.resolve.push(resolveRequest)
+      return { provider, audio: resolveRequest.audio, language: resolveRequest.language ?? 'auto' }
+    },
+  }
+}
+
+/**
  * @param {import('node:test').TestContext} t - test context.
  * @returns {string} temporary app data root.
  */
@@ -121,7 +170,7 @@ test('the row declares its name and hard connection dependency', () => {
   assert.deepEqual(inject, ['connection'])
 })
 
-test('apply mounts the seven exact Fetch routes with buffered request bodies', async (t) => {
+test('apply mounts the eleven exact Fetch routes with buffered request bodies', async (t) => {
   const ctx = createHostContext()
   await apply(ctx, { dataRoot: dataRootFor(t) })
 
@@ -133,6 +182,10 @@ test('apply mounts the seven exact Fetch routes with buffered request bodies', a
     [ROUTES.cancelPreparation, ['POST']],
     [ROUTES.transcribe, ['POST']],
     [ROUTES.preferences, ['POST']],
+    [ROUTES.streamStart, ['POST']],
+    [ROUTES.streamChunk, ['POST']],
+    [ROUTES.streamFinish, ['POST']],
+    [ROUTES.streamCancel, ['POST']],
   ]
   assert.deepEqual(
     ctx.records.routes.map((route) => [route.path, route.methods]),
@@ -141,7 +194,7 @@ test('apply mounts the seven exact Fetch routes with buffered request bodies', a
   for (const route of ctx.records.routes) assert.equal(route.requestBody, 'buffered')
   assert.deepEqual(
     ctx.records.effects,
-    expected.map(([path]) => `bvi-service: ${path}`),
+    [...expected.map(([path]) => `bvi-service: ${path}`), 'bvi-service: streaming sessions'],
   )
   assert.equal(ctx.records.logs.some((entry) => entry.scopedName === 'bvi-service' && entry.level === 'info'), true)
 })
@@ -165,6 +218,8 @@ test('GET state answers the frozen document shape', async (t) => {
     cancelDistancePx: 72,
     hintDismissed: false,
     composerHint: true,
+    streaming: true,
+    shortcut: { enabled: false, code: 'Space', ctrl: true, alt: false, shift: true, meta: false },
   })
   assert.deepEqual(payload.limits, { maxAudioBytes: 4 * 1024 * 1024, maxDurationSeconds: 120 })
   assert.equal(payload.cloud[0].configured, false)
@@ -328,6 +383,141 @@ test('POST transcribe accepts binary audio/wav and the JSON base64 compatibility
   assert.equal(empty.payload.code, 'audio-empty')
 })
 
+test('streaming routes relay raw PCM chunks end to end through Connection Fetch', async (t) => {
+  const speech = createStreamingSpeech()
+  const ctx = createHostContext({ speech })
+  await apply(ctx, { dataRoot: dataRootFor(t) })
+
+  const started = await callRoute(
+    ctx,
+    ROUTES.streamStart,
+    request(ROUTES.streamStart, 'POST', { headers: { 'content-type': 'application/json' }, body: JSON.stringify({ language: 'zh' }) }),
+  )
+  assert.equal(started.status, 200)
+  assert.equal(started.payload.ok, true)
+  assert.match(started.payload.sessionId, /^[0-9a-f-]{36}$/u)
+  assert.equal(started.payload.sampleRate, 16_000)
+  assert.deepEqual(speech.calls.start, [{ language: 'zh' }])
+  assert.equal(speech.calls.resolve[0].audio.byteLength, 0)
+  const session = started.payload.sessionId
+
+  const chunkPath = ROUTES.streamChunk + '?session=' + session
+  const chunk = await callRoute(
+    ctx,
+    ROUTES.streamChunk,
+    request(chunkPath, 'POST', { headers: { 'content-type': 'application/octet-stream' }, body: new Uint8Array(320) }),
+  )
+  assert.equal(chunk.status, 200)
+  assert.deepEqual(chunk.payload, { ok: true, partial: 'live-1', bytes: 320 })
+  assert.deepEqual(speech.calls.push, [320])
+
+  const finished = await callRoute(
+    ctx,
+    ROUTES.streamFinish,
+    request(ROUTES.streamFinish + '?session=' + session, 'POST'),
+  )
+  assert.equal(finished.status, 200)
+  assert.deepEqual(finished.payload, { ok: true, text: '你好', audioSeconds: 2, inferenceSeconds: 0.4 })
+  assert.equal(speech.calls.finish.length, 1)
+
+  const cancelUnknown = await callRoute(
+    ctx,
+    ROUTES.streamCancel,
+    request(ROUTES.streamCancel + '?session=' + session, 'POST'),
+  )
+  assert.deepEqual([cancelUnknown.status, cancelUnknown.payload], [200, { ok: true }], 'cancel stays idempotent')
+})
+
+test('streaming routes validate the session parameter, the chunk body and provider support', async (t) => {
+  const ctx = createHostContext({ speech: createStreamingSpeech() })
+  await apply(ctx, { dataRoot: dataRootFor(t) })
+
+  const noSession = await callRoute(
+    ctx,
+    ROUTES.streamChunk,
+    request(ROUTES.streamChunk, 'POST', { headers: { 'content-type': 'application/octet-stream' }, body: new Uint8Array(2) }),
+  )
+  assert.deepEqual([noSession.status, noSession.payload.code], [400, 'invalid-session'])
+
+  const unknown = await callRoute(
+    ctx,
+    ROUTES.streamChunk,
+    request(ROUTES.streamChunk + '?session=nope', 'POST', {
+      headers: { 'content-type': 'application/octet-stream' },
+      body: new Uint8Array(2),
+    }),
+  )
+  assert.deepEqual([unknown.status, unknown.payload.code], [404, 'stream-unknown'])
+
+  const unknownFinish = await callRoute(
+    ctx,
+    ROUTES.streamFinish,
+    request(ROUTES.streamFinish + '?session=nope', 'POST'),
+  )
+  assert.deepEqual([unknownFinish.status, unknownFinish.payload.code], [404, 'stream-unknown'])
+
+  const started = await callRoute(
+    ctx,
+    ROUTES.streamStart,
+    request(ROUTES.streamStart, 'POST', { headers: { 'content-type': 'application/json' }, body: '{}' }),
+  )
+  const session = started.payload.sessionId
+  const sessionPath = ROUTES.streamChunk + '?session=' + session
+
+  const wrongType = await callRoute(
+    ctx,
+    ROUTES.streamChunk,
+    request(sessionPath, 'POST', { headers: { 'content-type': 'text/plain' }, body: 'pcm' }),
+  )
+  assert.deepEqual([wrongType.status, wrongType.payload.code], [415, 'unsupported-media-type'])
+
+  const empty = await callRoute(
+    ctx,
+    ROUTES.streamChunk,
+    request(sessionPath, 'POST', { headers: { 'content-type': 'application/octet-stream' }, body: new Uint8Array(0) }),
+  )
+  assert.deepEqual([empty.status, empty.payload.code], [400, 'stream-chunk-empty'])
+
+  const oversized = await callRoute(
+    ctx,
+    ROUTES.streamChunk,
+    request(sessionPath, 'POST', {
+      headers: { 'content-type': 'application/octet-stream' },
+      body: new Uint8Array(1024 * 1024 + 1),
+    }),
+  )
+  assert.deepEqual([oversized.status, oversized.payload.code], [413, 'body-too-large'])
+
+  // A provider without the optional extension is refused with the contract code.
+  const plainSpeech = {
+    snapshot: () => ({ providers: [], selection: { providerId: '', language: 'auto' } }),
+    resolve: () => ({ provider: { info: { id: 'plain' } }, audio: new Uint8Array(0), language: 'auto' }),
+  }
+  const plainCtx = createHostContext({ speech: plainSpeech })
+  await apply(plainCtx, { dataRoot: dataRootFor(t) })
+  const unavailable = await callRoute(
+    plainCtx,
+    ROUTES.streamStart,
+    request(ROUTES.streamStart, 'POST', { headers: { 'content-type': 'application/json' }, body: '{}' }),
+  )
+  assert.deepEqual([unavailable.status, unavailable.payload.code], [409, 'streaming-unavailable'])
+})
+
+test('row disposal aborts every live streaming session', async (t) => {
+  const speech = createStreamingSpeech()
+  const ctx = createHostContext({ speech })
+  await apply(ctx, { dataRoot: dataRootFor(t) })
+  await callRoute(
+    ctx,
+    ROUTES.streamStart,
+    request(ROUTES.streamStart, 'POST', { headers: { 'content-type': 'application/json' }, body: '{}' }),
+  )
+  await ctx.dispose()
+  await new Promise((resolve) => setImmediate(resolve))
+  assert.equal(speech.calls.cancel, 1)
+  for (const route of ctx.records.routes) assert.equal(route.disposed, true)
+})
+
 test('a custom data root is used verbatim; the DSH home path helper is only a fallback', async (t) => {
   const home = mkdtempSync(join(tmpdir(), 'bvi-home-'))
   t.after(() => rmSync(home, { recursive: true, force: true }))
@@ -374,7 +564,7 @@ test('apply fails loudly when no data root can be resolved', async () => {
 test('every route disposer is registered with the context', async (t) => {
   const ctx = createHostContext()
   await apply(ctx, { dataRoot: dataRootFor(t) })
-  assert.equal(ctx.records.routes.length, 7)
+  assert.equal(ctx.records.routes.length, 11)
   await ctx.dispose()
   for (const route of ctx.records.routes) assert.equal(route.disposed, true)
 })

@@ -54,10 +54,13 @@ test('defaultConfig carries the version, empty maps and every composer preferenc
       cancelDistancePx: 72,
       hintDismissed: false,
       composerHint: true,
+      streaming: true,
+      shortcut: { enabled: false, code: 'Space', ctrl: true, alt: false, shift: true, meta: false },
     },
   })
   // A fresh document per call: callers may mutate it without affecting the defaults.
   assert.notEqual(defaultConfig().preferences, defaultConfig().preferences)
+  assert.notEqual(defaultPreferences().shortcut, defaultPreferences().shortcut)
   assert.deepEqual(defaultPreferences(), defaultConfig().preferences)
 })
 
@@ -128,14 +131,47 @@ test('readConfig tolerates unknown or invalid preference values per key', async 
       version: 1,
       providers: {},
       local: {},
-      preferences: { releaseAction: 'explode', holdDelayMs: 999, unknownKey: true, composerHint: 'yes' },
+      preferences: {
+        releaseAction: 'explode',
+        holdDelayMs: 999,
+        unknownKey: true,
+        composerHint: 'yes',
+        streaming: 'yes',
+        shortcut: { code: 'ShiftLeft', enabled: true, ctrl: false, alt: false, shift: false, meta: false },
+      },
     }),
   )
   const config = await readConfig(root)
   assert.equal(config.preferences.releaseAction, 'insert', 'invalid enum falls back to the default')
   assert.equal(config.preferences.holdDelayMs, 999, 'valid keys are kept')
   assert.equal(config.preferences.composerHint, true, 'invalid boolean falls back to the default')
+  assert.equal(config.preferences.streaming, true, 'invalid streaming flag falls back to the default')
+  assert.deepEqual(config.preferences.shortcut, defaultPreferences().shortcut, 'invalid shortcut falls back')
   assert.equal(Object.prototype.hasOwnProperty.call(config.preferences, 'unknownKey'), false)
+})
+
+test('readConfig merges a partial stored shortcut over the default', async (t) => {
+  const root = dataRootFor(t)
+  mkdirSync(root, { recursive: true })
+  writeFileSync(
+    join(root, 'config.json'),
+    JSON.stringify({
+      version: 1,
+      providers: {},
+      local: {},
+      preferences: { shortcut: { enabled: true, code: 'KeyV' } },
+    }),
+  )
+  const config = await readConfig(root)
+  assert.deepEqual(config.preferences.shortcut, {
+    enabled: true,
+    code: 'KeyV',
+    ctrl: true,
+    alt: false,
+    shift: true,
+    meta: false,
+  })
+  assert.equal(Object.prototype.hasOwnProperty.call(config.preferences.shortcut, 'unknownKey'), false)
 })
 
 test('updateConfig serializes concurrent read-modify-write cycles', async (t) => {
@@ -193,6 +229,35 @@ test('sanitizePreferences merges one validated patch over the current preference
   assert.deepEqual(sanitizePreferences({ hintDismissed: true, unknown: 1 }, base), { ...base, hintDismissed: true })
   assert.deepEqual(base, defaultPreferences())
 
+  assert.deepEqual(
+    sanitizePreferences(
+      {
+        streaming: false,
+        shortcut: { enabled: true, code: 'KeyV', ctrl: true, alt: false, shift: false, meta: false },
+      },
+      base,
+    ),
+    {
+      ...base,
+      streaming: false,
+      shortcut: { enabled: true, code: 'KeyV', ctrl: true, alt: false, shift: false, meta: false },
+    },
+  )
+  // A partial shortcut patch keeps the missing modifiers from the current value.
+  assert.deepEqual(sanitizePreferences({ shortcut: { enabled: true } }, base).shortcut, {
+    enabled: true,
+    code: 'Space',
+    ctrl: true,
+    alt: false,
+    shift: true,
+    meta: false,
+  })
+  // Unknown nested keys are dropped instead of persisted.
+  assert.deepEqual(
+    Object.keys(sanitizePreferences({ shortcut: { code: 'F2', ctrl: false, alt: false, shift: false, meta: false, extra: 1 } }, base).shortcut),
+    ['enabled', 'code', 'ctrl', 'alt', 'shift', 'meta'],
+  )
+
   for (const patch of [
     { releaseAction: 'paste' },
     { holdDelayMs: 149 },
@@ -201,6 +266,15 @@ test('sanitizePreferences merges one validated patch over the current preference
     { cancelDistancePx: 39 },
     { hintDismissed: 'yes' },
     { composerHint: 1 },
+    { streaming: 'yes' },
+    { shortcut: 'Space' },
+    { shortcut: null },
+    { shortcut: { code: 'KeyV', ctrl: false, alt: false, shift: false, meta: false } },
+    { shortcut: { code: 'ShiftLeft', ctrl: true, alt: false, shift: false, meta: false } },
+    { shortcut: { code: '', ctrl: true, alt: false, shift: false, meta: false } },
+    { shortcut: { code: 'Key-V', ctrl: true, alt: false, shift: false, meta: false } },
+    { shortcut: { code: 'F13', ctrl: false, alt: false, shift: false, meta: false } },
+    { shortcut: { code: 'Space', ctrl: false, alt: false, shift: true, meta: false } },
     [],
   ]) {
     assert.throws(() => sanitizePreferences(patch, base), (error) => {
@@ -208,6 +282,22 @@ test('sanitizePreferences merges one validated patch over the current preference
       return true
     })
   }
+})
+
+test('sanitizePreferences accepts only real shortcut combinations', () => {
+  const base = defaultPreferences()
+  const valid = [
+    { enabled: false, code: 'Space', ctrl: true, alt: false, shift: true, meta: false },
+    { enabled: true, code: 'F2', ctrl: false, alt: false, shift: false, meta: false },
+    { enabled: true, code: 'F12', ctrl: false, alt: false, shift: false, meta: false },
+    { enabled: true, code: 'KeyV', ctrl: false, alt: true, shift: false, meta: false },
+    { enabled: true, code: 'Digit1', ctrl: false, alt: false, shift: false, meta: true },
+  ]
+  for (const shortcut of valid) {
+    assert.deepEqual(sanitizePreferences({ shortcut }, base).shortcut, shortcut)
+  }
+  // The default suggestion itself must always validate.
+  assert.deepEqual(sanitizePreferences({ shortcut: base.shortcut }, base), base)
 })
 
 test('maskSecret never returns the full stored value', () => {

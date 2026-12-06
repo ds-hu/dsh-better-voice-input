@@ -11,8 +11,12 @@ import {
   ApiError,
   DEFAULT_LIMITS,
   MAX_JSON_BODY_BYTES,
+  MAX_STREAM_CHUNK_BYTES,
+  MAX_STREAM_SESSIONS,
   MAX_TRANSCRIBE_BODY_BYTES,
   ROUTES,
+  STREAM_IDLE_TIMEOUT_MS,
+  STREAM_SAMPLE_RATE,
   createApi,
   normalizePreparation,
   toErrorPayload,
@@ -78,7 +82,15 @@ function createStore(initial) {
     version: 1,
     providers: {},
     local: {},
-    preferences: { releaseAction: 'insert', holdDelayMs: 280, cancelDistancePx: 72, hintDismissed: false, composerHint: true },
+    preferences: {
+      releaseAction: 'insert',
+      holdDelayMs: 280,
+      cancelDistancePx: 72,
+      hintDismissed: false,
+      composerHint: true,
+      streaming: true,
+      shortcut: { enabled: false, code: 'Space', ctrl: true, alt: false, shift: true, meta: false },
+    },
   }
   return {
     read: async () => structuredClone(config),
@@ -152,17 +164,60 @@ function createSpeech(options = {}) {
 }
 
 /**
+ * One fake provider implementing the v0.2 streaming extension.
+ * @param {{ id?: string, startThrows?: Error, finishThrows?: Error, pushThrows?: Error, invalidHandle?: boolean }} [options] - behaviour overrides.
+ * @returns {{ provider: Record<string, any>, calls: { start: any[], push: Uint8Array[], finish: any[], cancel: any[] } }} provider and call log.
+ */
+function createStreamingProvider(options = {}) {
+  const calls = { start: [], push: [], finish: [], cancel: [] }
+  const provider = {
+    id: options.id ?? 'bvi-local-x-asr',
+    name: 'X-ASR streaming',
+    location: 'host-local',
+    languages: ['auto', 'zh', 'en'],
+    preparation: { phase: 'ready' },
+    bviStreaming: {
+      async start(startOptions) {
+        calls.start.push(startOptions)
+        if (options.startThrows !== undefined) throw options.startThrows
+        if (options.invalidHandle === true) return { push: 'not a function' }
+        return {
+          async push(pcm) {
+            calls.push.push(pcm)
+            if (options.pushThrows !== undefined) throw options.pushThrows
+            return { partial: 'partial-' + calls.push.length }
+          },
+          async finish() {
+            calls.finish.push(true)
+            if (options.finishThrows !== undefined) throw options.finishThrows
+            return { text: '今天天气不错', audioSeconds: 1.2, inferenceSeconds: 0.3 }
+          },
+          async cancel() {
+            calls.cancel.push(true)
+          },
+        }
+      },
+    },
+  }
+  return { provider, calls }
+}
+
+/**
  * @param {{ store?: any, speech?: any, catalogs?: Record<string, any[]>, env?: Record<string, string> }} [options] - API dependencies.
  * @returns {ReturnType<typeof createApi>} the API.
  */
 function createTestApi(options = {}) {
-  return createApi({
+  /** @type {Record<string, any>} */
+  const deps = {
     store: options.store ?? createStore(),
     catalogs: options.catalogs ?? { cloud: [CLOUD_RECORD], local: [LOCAL_RECORD] },
     getSpeech: () => options.speech ?? createSpeech(),
     env: options.env ?? {},
     logger: { warn() {}, error() {} },
-  })
+  }
+  if (options.limits !== undefined) deps.limits = options.limits
+  if (options.sessionIdleTimeoutMs !== undefined) deps.sessionIdleTimeoutMs = options.sessionIdleTimeoutMs
+  return createApi(deps)
 }
 
 /**
@@ -189,9 +244,17 @@ test('route table and limits are frozen contract values', () => {
     cancelPreparation: '/api/better-voice-input/cancel-preparation',
     transcribe: '/api/better-voice-input/transcribe',
     preferences: '/api/better-voice-input/preferences',
+    streamStart: '/api/better-voice-input/stream/start',
+    streamChunk: '/api/better-voice-input/stream/chunk',
+    streamFinish: '/api/better-voice-input/stream/finish',
+    streamCancel: '/api/better-voice-input/stream/cancel',
   })
   assert.equal(MAX_JSON_BODY_BYTES, 64 * 1024)
   assert.equal(MAX_TRANSCRIBE_BODY_BYTES, 8 * 1024 * 1024)
+  assert.equal(MAX_STREAM_CHUNK_BYTES, 1024 * 1024)
+  assert.equal(MAX_STREAM_SESSIONS, 4)
+  assert.equal(STREAM_IDLE_TIMEOUT_MS, 120_000)
+  assert.equal(STREAM_SAMPLE_RATE, 16_000)
   assert.deepEqual(DEFAULT_LIMITS, { maxAudioBytes: 4 * 1024 * 1024, maxDurationSeconds: 120 })
 })
 
@@ -220,6 +283,7 @@ test('state exposes provider facts, normalized preparation phases and the select
     location: 'cloud',
     languages: ['auto', 'zh', 'en'],
     preparation: { phase: 'ready' },
+    streaming: false,
   })
   assert.deepEqual(state.providers[1].preparation, { phase: 'preparing', progress: 50 })
   assert.equal(state.providers[1].location, 'host-local')
@@ -257,7 +321,15 @@ test('state masks saved secrets and reports each cloud provider as configured or
     version: 1,
     providers: { 'bvi-cloud-openai': { apiKey: 'sk-abcdefghijklmnop', model: 'gpt-transcribe' } },
     local: { 'bvi-local-sensevoice': { variant: 'large-fp32' } },
-    preferences: { releaseAction: 'send', holdDelayMs: 300, cancelDistancePx: 80, hintDismissed: true, composerHint: false },
+    preferences: {
+      releaseAction: 'send',
+      holdDelayMs: 300,
+      cancelDistancePx: 80,
+      hintDismissed: true,
+      composerHint: false,
+      streaming: false,
+      shortcut: { enabled: true, code: 'KeyV', ctrl: true, alt: false, shift: true, meta: false },
+    },
   })
   const api = createTestApi({ store })
   const state = await api.state()
@@ -375,7 +447,15 @@ test('prepare and cancelPreparation relay to the registry', async () => {
     version: 1,
     providers: {},
     local: { 'bvi-local-sensevoice': { variant: 'large-fp32' } },
-    preferences: { releaseAction: 'insert', holdDelayMs: 280, cancelDistancePx: 72, hintDismissed: false, composerHint: true },
+    preferences: {
+      releaseAction: 'insert',
+      holdDelayMs: 280,
+      cancelDistancePx: 72,
+      hintDismissed: false,
+      composerHint: true,
+      streaming: true,
+      shortcut: { enabled: false, code: 'Space', ctrl: true, alt: false, shift: true, meta: false },
+    },
   })
   const api = createTestApi({ store, speech })
 
@@ -485,12 +565,224 @@ test('savePreferences merges and validates the composer preferences', async () =
     cancelDistancePx: 72,
     hintDismissed: false,
     composerHint: false,
+    streaming: true,
+    shortcut: { enabled: false, code: 'Space', ctrl: true, alt: false, shift: true, meta: false },
   })
   assert.equal(state.preferences.releaseAction, 'send')
   await api.savePreferences({ holdDelayMs: 400 })
   assert.equal(store.value().preferences.holdDelayMs, 400)
+
+  const shortcutState = await api.savePreferences({
+    streaming: false,
+    shortcut: { enabled: true, code: 'KeyV', ctrl: true, alt: false, shift: false, meta: false },
+  })
+  assert.equal(shortcutState.preferences.streaming, false)
+  assert.deepEqual(shortcutState.preferences.shortcut, {
+    enabled: true,
+    code: 'KeyV',
+    ctrl: true,
+    alt: false,
+    shift: false,
+    meta: false,
+  })
+  // A partial shortcut patch keeps the missing modifiers from the saved value.
+  const partialState = await api.savePreferences({ shortcut: { enabled: false } })
+  assert.deepEqual(partialState.preferences.shortcut, {
+    enabled: false,
+    code: 'KeyV',
+    ctrl: true,
+    alt: false,
+    shift: false,
+    meta: false,
+  })
+
   await assertApiError(api.savePreferences({ holdDelayMs: 5000 }), 400, 'invalid-preferences')
+  await assertApiError(api.savePreferences({ streaming: 'yes' }), 400, 'invalid-preferences')
+  await assertApiError(
+    api.savePreferences({ shortcut: { code: 'ShiftLeft', ctrl: true, alt: false, shift: false, meta: false } }),
+    400,
+    'invalid-preferences',
+  )
+  await assertApiError(
+    api.savePreferences({ shortcut: { code: 'KeyV', ctrl: false, alt: false, shift: false, meta: false } }),
+    400,
+    'invalid-preferences',
+  )
   await assertApiError(api.savePreferences([]), 400, 'invalid-body')
+})
+
+test('state marks streaming support from the catalogs on providers, cloud and local views', async () => {
+  const streamCloud = {
+    ...CLOUD_RECORD,
+    id: 'bvi-cloud-stream',
+    streaming: true,
+    fields: [{ key: 'apiKey', type: 'secret', required: true, label: { zh: 'Key', en: 'Key' } }],
+  }
+  const streamLocal = { ...LOCAL_RECORD, id: 'bvi-local-x-asr', streaming: true }
+  const speech = createSpeech({
+    providers: [
+      { id: 'bvi-cloud-stream', name: 'Stream cloud', location: 'cloud', languages: ['auto'], preparation: { phase: 'ready' } },
+      { id: 'bvi-local-x-asr', name: 'X-ASR', location: 'host-local', languages: ['auto', 'zh'], preparation: { phase: 'ready' } },
+    ],
+    selection: { providerId: 'bvi-local-x-asr' },
+  })
+  const api = createTestApi({
+    speech,
+    catalogs: { cloud: [streamCloud, { ...CLOUD_RECORD, id: 'bvi-cloud-openai' }], local: [streamLocal] },
+  })
+  const state = await api.state()
+  assert.deepEqual(
+    state.providers.map((provider) => [provider.id, provider.streaming]),
+    [
+      ['bvi-cloud-stream', true],
+      ['bvi-local-x-asr', true],
+    ],
+  )
+  assert.equal(state.cloud[0].streaming, true)
+  assert.equal(state.cloud[1].streaming, false)
+  assert.equal(state.local[0].streaming, true)
+})
+
+test('configured accepts optional-credential providers without turning optional badges into required ones', async () => {
+  const openaiCompat = {
+    id: 'bvi-cloud-openai',
+    name: { zh: 'OpenAI 兼容', en: 'OpenAI-compatible' },
+    location: 'cloud',
+    languages: ['auto'],
+    env: [],
+    fields: [
+      { key: 'apiKey', type: 'secret', required: false, label: { zh: 'API Key', en: 'API key' } },
+      { key: 'baseURL', type: 'url', default: 'http://127.0.0.1:8000/v1', label: { zh: '地址', en: 'Base URL' } },
+      { key: 'model', type: 'text', default: 'x-asr', label: { zh: '模型', en: 'Model' } },
+    ],
+    info: { id: 'bvi-cloud-openai', name: 'OpenAI 兼容', location: 'cloud', languages: ['auto'] },
+  }
+  const api = createTestApi({ catalogs: { cloud: [openaiCompat], local: [] }, speech: createSpeech({ providers: [] }) })
+  const state = await api.state()
+  assert.equal(state.cloud[0].fields[0].required, false, 'optional credentials stay optional in the view')
+  assert.equal(state.cloud[0].configured, true, 'no required fields plus effective defaults means usable')
+
+  // An all-optional provider with no saved/default value at all is still "not configured".
+  const emptyOptional = {
+    ...openaiCompat,
+    id: 'bvi-cloud-empty',
+    fields: [{ key: 'apiKey', type: 'secret', required: false, label: { zh: 'Key', en: 'Key' } }],
+  }
+  const emptyState = await createTestApi({
+    catalogs: { cloud: [emptyOptional], local: [] },
+    speech: createSpeech({ providers: [] }),
+  }).state()
+  assert.equal(emptyState.cloud[0].configured, false)
+})
+
+test('streaming sessions relay raw PCM chunks, return the final transcript and release the handle', async () => {
+  const { provider, calls } = createStreamingProvider()
+  const speech = createSpeech({ providers: [provider], selection: { providerId: 'bvi-local-x-asr' } })
+  const api = createTestApi({ speech })
+
+  const started = await api.startStream({ language: 'zh' })
+  assert.equal(started.ok, true)
+  assert.equal(typeof started.sessionId, 'string')
+  assert.equal(started.sessionId.length > 0, true)
+  assert.equal(started.providerId, 'bvi-local-x-asr')
+  assert.equal(started.language, 'zh')
+  assert.equal(started.sampleRate, STREAM_SAMPLE_RATE)
+  assert.deepEqual(calls.start, [{ language: 'zh' }])
+  assert.equal(speech.calls.resolve.length, 1)
+  assert.equal(speech.calls.resolve[0].audio.byteLength, 0, 'resolve pins the provider with an empty buffer')
+  assert.equal(speech.calls.resolve[0].language, 'zh')
+
+  const chunk = new Uint8Array([1, 2, 3, 4, 5, 6])
+  const pushed = await api.pushStream(started.sessionId, chunk)
+  assert.deepEqual(pushed, { ok: true, partial: 'partial-1', bytes: 6 })
+  assert.equal(calls.push.length, 1)
+  assert.deepEqual(Array.from(calls.push[0]), [1, 2, 3, 4, 5, 6])
+
+  const finished = await api.finishStream(started.sessionId)
+  assert.deepEqual(finished, { ok: true, text: '今天天气不错', audioSeconds: 1.2, inferenceSeconds: 0.3 })
+  assert.equal(calls.finish.length, 1)
+  // A finished session disappears: both follow-up calls are explicit 404s.
+  await assertApiError(api.pushStream(started.sessionId, chunk), 404, 'stream-unknown')
+  await assertApiError(api.finishStream(started.sessionId), 404, 'stream-unknown')
+})
+
+test('streaming sessions reject unavailable providers, unknown sessions and malformed chunks', async () => {
+  const plainProvider = { id: 'plain-cloud', name: 'Plain', location: 'cloud', languages: ['auto'], preparation: { phase: 'ready' } }
+  const plainSpeech = createSpeech({ providers: [plainProvider], selection: { providerId: 'plain-cloud' } })
+  await assertApiError(createTestApi({ speech: plainSpeech }).startStream({}), 409, 'streaming-unavailable')
+
+  const { provider } = createStreamingProvider()
+  const api = createTestApi({ speech: createSpeech({ providers: [provider], selection: { providerId: 'bvi-local-x-asr' } }) })
+  await assertApiError(api.pushStream('missing-session', new Uint8Array(2)), 404, 'stream-unknown')
+  await assertApiError(api.finishStream('missing-session'), 404, 'stream-unknown')
+  await assertApiError(api.cancelStream(''), 400, 'invalid-session')
+  await assertApiError(api.startStream({ providerId: 42 }), 400, 'invalid-body')
+
+  const started = await api.startStream({})
+  await assertApiError(api.pushStream(started.sessionId, new Uint8Array(0)), 400, 'stream-chunk-empty')
+  await assertApiError(api.pushStream(started.sessionId, 'not pcm'), 400, 'invalid-body')
+  await api.cancelStream(started.sessionId)
+
+  const noDependency = createApi({ store: createStore(), catalogs: { cloud: [], local: [] }, getSpeech: () => undefined })
+  await assertApiError(noDependency.startStream({}), 503, 'dependency-missing')
+
+  const unresolvable = createSpeech({ providers: [] })
+  unresolvable.resolve = () => {
+    throw new Error('Speech provider is unavailable: nope')
+  }
+  await assertApiError(createTestApi({ speech: unresolvable }).startStream({}), 400, 'provider-unavailable')
+})
+
+test('streaming provider failures keep the batch error taxonomy', async () => {
+  const startFailure = createStreamingProvider({ startThrows: new ProviderError('http', 'vendor rejected the key', { status: 401 }) })
+  const startSpeech = createSpeech({ providers: [startFailure.provider], selection: { providerId: 'bvi-local-x-asr' } })
+  await assertApiError(createTestApi({ speech: startSpeech }).startStream({}), 502, 'provider-http')
+
+  const finishFailure = createStreamingProvider({ finishThrows: new ProviderError('timeout', 'vendor was slow') })
+  const finishSpeech = createSpeech({ providers: [finishFailure.provider], selection: { providerId: 'bvi-local-x-asr' } })
+  const finishApi = createTestApi({ speech: finishSpeech })
+  const started = await finishApi.startStream({})
+  await assertApiError(finishApi.finishStream(started.sessionId), 504, 'provider-timeout')
+  assert.equal(finishFailure.calls.cancel.length, 1, 'a failed finish still releases the provider handle')
+
+  const invalidHandle = createStreamingProvider({ invalidHandle: true })
+  const invalidSpeech = createSpeech({ providers: [invalidHandle.provider], selection: { providerId: 'bvi-local-x-asr' } })
+  await assertApiError(createTestApi({ speech: invalidSpeech }).startStream({}), 502, 'streaming-failed')
+})
+
+test('streaming sessions are capped, expire when idle and are disposed with the api', async () => {
+  const { provider, calls } = createStreamingProvider()
+  const speech = createSpeech({ providers: [provider], selection: { providerId: 'bvi-local-x-asr' } })
+  const api = createTestApi({ speech, sessionIdleTimeoutMs: 30 })
+
+  const first = await api.startStream({})
+  for (let index = 1; index < MAX_STREAM_SESSIONS; index += 1) await api.startStream({})
+  await assertApiError(api.startStream({}), 429, 'stream-limit')
+
+  // The idle TTL disposes every session and aborts its provider handle (unref'd timer).
+  await new Promise((resolve) => setTimeout(resolve, 90))
+  assert.equal(calls.cancel.length, MAX_STREAM_SESSIONS)
+  await assertApiError(api.pushStream(first.sessionId, new Uint8Array(2)), 404, 'stream-unknown')
+
+  // Row unload aborts every live session.
+  const survivor = await api.startStream({})
+  await api.dispose()
+  assert.equal(calls.cancel.length, MAX_STREAM_SESSIONS + 1)
+  await assertApiError(api.pushStream(survivor.sessionId, new Uint8Array(2)), 404, 'stream-unknown')
+  // cancelStream stays idempotent, including after dispose.
+  assert.deepEqual(await api.cancelStream(survivor.sessionId), { ok: true })
+})
+
+test('streaming sessions enforce the per-session audio byte cap', async () => {
+  const { provider } = createStreamingProvider()
+  const speech = createSpeech({ providers: [provider], selection: { providerId: 'bvi-local-x-asr' } })
+  const api = createTestApi({ speech, limits: { maxAudioBytes: 10, maxDurationSeconds: 120 } })
+  const started = await api.startStream({})
+  assert.deepEqual(await api.pushStream(started.sessionId, new Uint8Array(6)), { ok: true, partial: 'partial-1', bytes: 6 })
+  await assertApiError(api.pushStream(started.sessionId, new Uint8Array(6)), 413, 'stream-too-large')
+  // The rejected chunk does not advance the accepted byte count.
+  assert.deepEqual(await api.pushStream(started.sessionId, new Uint8Array(4)), { ok: true, partial: 'partial-2', bytes: 10 })
+  await api.dispose()
 })
 
 test('toErrorPayload maps every failure class to one JSON envelope', () => {
