@@ -67,7 +67,7 @@
   ],
   "scripts": {
     "lint": "eslint .",
-    "test": "node --test test",
+    "test": "node --test",
     "check": "npm run lint && npm test"
   },
   "devDependencies": {
