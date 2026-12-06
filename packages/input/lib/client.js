@@ -1939,7 +1939,7 @@ window.__ModuleLoader__.load({
         overlayFor('transcribing', false, 0);
         // Cut the microphone now: the relay only needs the frames captured during the hold.
         disposeLive();
-        let text = '';
+        let text;
         try {
           if (session && !streamBroken) {
             const payload = await session.finish();
@@ -1974,7 +1974,7 @@ window.__ModuleLoader__.load({
         }
         resetStreamingTake();
         if (controller.disposed || generation !== controller.generation) return;
-        if (text === '') {
+        if (typeof text !== 'string' || text === '') {
           busy = false;
           controller.finishing = false;
           releaseView();
@@ -2050,7 +2050,7 @@ window.__ModuleLoader__.load({
         if (typeof document === 'undefined' || typeof document.querySelector !== 'function') return null;
         const selectors = ['.bvi-overlay .bvi-live__text', '.bvi-overlay .bvi-live', '.bvi-overlay .bvi-status'];
         for (const selector of selectors) {
-          let element = null;
+          let element;
           try {
             element = document.querySelector(selector);
           } catch {
