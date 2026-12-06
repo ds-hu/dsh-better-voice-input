@@ -1,7 +1,7 @@
 {
   "meta": {
     "title": "Better voice input",
-    "description": "Extends the official experimental voice input plugin: 14 cloud speech-recognition providers plus 7 local sherpa-onnx models (21 in total), and a DeepSeek-App-style hold-to-talk composer — long-press the input box to record, slide up to cancel, release to insert the transcript (or send it). Requires the official voice input bundle for its speech-to-text registry.",
+    "description": "Extends the official experimental voice input plugin: 14 cloud speech-recognition providers plus 7 local sherpa-onnx models (21 in total, 7 of them with live realtime streaming), and a DeepSeek-App-style hold-to-talk composer — long-press the input box to record, slide up to cancel, release to insert the transcript (or send it). Requires the official voice input bundle for its speech-to-text registry.",
     "detail": "docs/DETAIL.md"
   }
 }

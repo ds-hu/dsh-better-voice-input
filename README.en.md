@@ -2,9 +2,9 @@
 
 [中文 →](README.md)
 
-**21 speech-recognition services for the DeepSeek Harness Web GUI, plus a DeepSeek-App-style
-hold-to-talk composer with live streaming text, a fly-to-composer animation and a configurable
-keyboard shortcut.**
+**21 speech-recognition services for the DeepSeek Harness Web GUI — 7 of them with live
+streaming — plus a DeepSeek-App-style hold-to-talk composer with a fly-to-composer animation and
+a configurable keyboard shortcut.**
 
 ![Hold the composer to talk: blue recording overlay and red cancel overlay](https://raw.githubusercontent.com/ds-hu/dsh-better-voice-input/main/docs/preview-en.svg)
 
@@ -17,8 +17,13 @@ keyboard shortcut.**
   you like.
 - **Hold the composer to talk.** Desktop and touch share one hold detector: hold the input box to
   get a full-screen recording overlay with a live waveform; slide up into the cancel zone and
-  release to discard, release anywhere else to transcribe. With a streaming model (X-ASR) the
-  transcript appears live above the overlay while you speak and flies into the composer on release.
+  release to discard, release anywhere else to transcribe. With a streaming model the transcript
+  appears live above the overlay while you speak and flies into the composer on release.
+- **7 models stream live.** Local **X-ASR** (480 ms incremental decoding) plus six cloud services
+  with realtime WebSocket channels: **ElevenLabs, Soniox, DashScope, OpenAI Realtime /
+  OpenAI-compatible, Volcengine and Tencent Cloud**. The realtime model is configured separately
+  from the batch model (the `streamModel` / `streamResourceId` fields in settings). If the live
+  channel fails, the same recording is retranscribed through the batch path, so no take is lost.
 - **Configurable shortcut.** Record a key combination (for example `Ctrl+Shift+Space`) in the
   settings and hold it to dictate from anywhere in a conversation; `Esc` cancels, releasing
   inserts.
@@ -41,8 +46,9 @@ keyboard shortcut.**
 ![Settings page: pick a speech service, download a local model, choose the release behavior](https://raw.githubusercontent.com/ds-hu/dsh-better-voice-input/main/docs/preview-settings-en.svg)
 
 1. After installing, enable this plugin in **Plugins** and open its detail page → **Settings**.
-2. Both lists are master-detail: pick a model first, then only that model's form appears, so a
-   phone never scrolls through every field at once.
+2. The page is split into three tabs — Services, Models and Interaction — with the dependency
+   status and tab bar pinned at the top. Both lists are master-detail: pick an entry first, and
+   only that entry's form expands in place, so a phone never scrolls through every field at once.
 3. Pick a cloud service and paste its API key (environment variables work as a fallback; the
    OpenAI-compatible self-hosted entry may stay empty), or download a local model. Under
    *Interaction* you can turn live text off; under *Shortcut* you can record a key combination.
@@ -51,26 +57,28 @@ keyboard shortcut.**
 
 ## Cloud services
 
-| Provider | Default model | Environment variable |
-| --- | --- | --- |
-| SiliconFlow | `FunAudioLLM/SenseVoiceSmall` | `SILICONFLOW_API_KEY` |
-| Volcengine | `bigmodel` (flash) | `VOLCENGINE_API_KEY` |
-| ElevenLabs | `scribe_v3` | `ELEVENLABS_API_KEY` |
-| OpenAI / OpenAI-compatible | `gpt-transcribe` (editable) | `OPENAI_API_KEY` (optional) |
-| OpenRouter | `qwen/qwen3-asr-1.7b` | `OPENROUTER_API_KEY` |
-| DashScope (Alibaba Cloud) | `qwen-audio-3.1-asr-flash` | `DASHSCOPE_API_KEY` |
-| DeepSeek | service default | `DEEPSEEK_API_KEY` |
-| Google Gemini | `gemini-3.5-transcribe` | `GEMINI_API_KEY` |
-| Xiaomi MiMo | `mimo-v2.5-asr` | `MIMO_API_KEY` |
-| Tencent Cloud | engine `16k_zh` | `TENCENT_ASR_APP_ID` / `TENCENT_ASR_SECRET_ID` / `TENCENT_ASR_SECRET_KEY` |
-| Soniox | `stt-async-v6` | `SONIOX_API_KEY` |
-| StepAudio | `stepaudio-2.5-asr` | `STEPFUN_API_KEY` |
-| Zhipu GLM | `glm-asr-2512` | `ZHIPU_API_KEY` |
-| Cohere | `cohere-transcribe-03-2026` | `COHERE_API_KEY` |
+| Provider | Default batch model | Realtime model | Environment variable |
+| --- | --- | --- | --- |
+| SiliconFlow | `FunAudioLLM/SenseVoiceSmall` | — | `SILICONFLOW_API_KEY` |
+| Volcengine | `bigmodel` (flash) | `volc.seedasr.sauc.duration` resource | `VOLCENGINE_API_KEY` |
+| ElevenLabs | `scribe_v3` | `scribe_v3_live` | `ELEVENLABS_API_KEY` |
+| OpenAI / OpenAI-compatible | `gpt-transcribe` (editable) | `gpt-4o-mini-transcribe` | `OPENAI_API_KEY` (optional) |
+| OpenRouter | `qwen/qwen3-asr-1.7b` | — | `OPENROUTER_API_KEY` |
+| DashScope (Alibaba Cloud) | `qwen-audio-3.1-asr-flash` | `qwen3-asr-flash-realtime` | `DASHSCOPE_API_KEY` |
+| DeepSeek | service default | — | `DEEPSEEK_API_KEY` |
+| Google Gemini | `gemini-3.5-transcribe` | — | `GEMINI_API_KEY` |
+| Xiaomi MiMo | `mimo-v2.5-asr` | — | `MIMO_API_KEY` |
+| Tencent Cloud | engine `16k_zh` | engine `16k_zh` | `TENCENT_ASR_APP_ID` / `TENCENT_ASR_SECRET_ID` / `TENCENT_ASR_SECRET_KEY` |
+| Soniox | `stt-async-v6` | `stt-rt-v6` | `SONIOX_API_KEY` |
+| StepAudio | `stepaudio-2.5-asr` | — | `STEPFUN_API_KEY` |
+| Zhipu GLM | `glm-asr-2512` | — | `ZHIPU_API_KEY` |
+| Cohere | `cohere-transcribe-03-2026` | — | `COHERE_API_KEY` |
 
 Most services accept a custom base URL (proxies, regional endpoints) and their documented model
 and language-hint options. The OpenAI-compatible entry can point at a fully self-hosted gateway
-(for example a local X-ASR model exposed through an OpenAI endpoint) with no API key at all.
+(for example a local X-ASR model exposed through an OpenAI endpoint) with no API key at all. The
+realtime model is configured independently from the batch model; "—" means the vendor has no
+public realtime websocket yet and stays batch-only.
 
 ## Local models
 

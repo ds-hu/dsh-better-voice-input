@@ -14,6 +14,8 @@
  */
 import { createCloudProvider, readConfig } from '@ds-hu/dsh-bvi-core'
 
+import { createCloudStreaming } from './streaming/session.js'
+
 import { CLOUD_DESCRIPTORS } from './catalog.js'
 
 export const name = 'bvi-cloud'
@@ -57,6 +59,15 @@ export function apply(ctx, config) {
         readConfig: readConfigForProvider,
         env: process.env,
       })
+      // The realtime extension is our own key on the provider object; official consumers ignore
+      // it and the service only offers `/stream/*` when it exists. Batch-only vendors never get
+      // one, which keeps "live text" honest in the settings page.
+      if (descriptor.streaming === true) {
+        provider.bviStreaming = createCloudStreaming(descriptor, {
+          readConfig: readConfigForProvider,
+          env: process.env,
+        })
+      }
       // Register first, then hand the disposer to Cordis: registration is synchronous and a
       // duplicate id throws here instead of leaving a half-initialized row behind.
       const unregister = ctx.speechToText.register(provider)

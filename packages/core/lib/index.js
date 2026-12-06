@@ -43,6 +43,6 @@ export {
   postMultipart,
   timeoutSignal,
 } from './http.js'
-export { createCloudProvider, readProviderSettings } from './cloud-provider.js'
+export { createCloudProvider, readProviderSettings, resolveProviderSettings } from './cloud-provider.js'
 export { CLOUD_CATALOG } from './catalog/cloud.js'
 export { LOCAL_MODELS, SHARED_ASSETS } from './catalog/local.js'

@@ -63,6 +63,93 @@
 
 ---
 
+### 0.2 实时 WebSocket 通道（v0.3，6 家）
+
+v0.1/v0.2 的批量接口仍是 §2–§15 的主体；本节是 v0.3 新增的实时通道规格。参考实现同样是
+BiBi（各引擎 `*StreamAsrEngine.kt`），任一处「参考实现走 SDK」都已注明，原始协议以供应商文档为准。
+
+统一约定（详见 `docs/CONTRACTS.md` 的 `provider.bviStreaming` 一节）：浏览器把
+**16 kHz / 单声道 / PCM16LE** 音频按约 200 ms 分片经 service relay 送进
+`packages/cloud/lib/streaming/` 下的 vendor 协议；vendor 文件只做帧编解码（URL、auth、JSON/binary
+帧、错误映射），连接生命周期、凭据解析、15 s 收尾超时由共享的 `session.js` 负责。实时失败时
+输入组件用同一段录音回退到批量 `/transcribe`，因此「实时」是增强而不是唯一路径。
+
+| 供应商 | 实时端点（默认） | 鉴权 | 目录字段（默认） | 客户端关键帧 | 最终结果信号 |
+| --- | --- | --- | --- | --- | --- |
+| `elevenlabs` | `wss://api.elevenlabs.io/v1/speech-to-text/realtime` | `xi-api-key` | `streamModel` (`scribe_v3_live`) | JSON `input_audio_chunk`（base64 PCM），finish 发空音频 + `commit:true` | `committed_transcript` |
+| `soniox` | `wss://stt-rt.soniox.com/transcribe-websocket` | `Authorization: Bearer` | `streamModel` (`stt-rt-v6`) | 先发 config JSON，再发 binary PCM；finish 发 `{"type":"finalize"}` + 空帧 | token 流 `finished:true` |
+| `dashscope` | `wss://dashscope.aliyuncs.com/api-ws/v1/realtime?model=…` | `Authorization: Bearer` + `OpenAI-Beta: realtime=v1` | `streamModel` (`qwen3-asr-flash-realtime`) | `session.update`、base64 `input_audio_buffer.append`、`session.finish` | `.completed` / `session.finished` |
+| `openai` | `wss://api.openai.com/v1/realtime?intent=transcription` | `Authorization: Bearer`（可留空 = 自部署网关） | `streamModel` (`gpt-4o-mini-transcribe`) | `session.update`、base64 append、`input_audio_buffer.commit` | transcription `.completed` |
+| `volc` | `wss://openspeech.bytedance.com/api/v3/sauc/bigmodel_async` | `X-Api-Key` 或 `X-Api-App-Key`+`X-Api-Access-Key`；`X-Api-Resource-Id` | `streamResourceId` (`volc.seedasr.sauc.duration`) | gzip binary：full client request、audio 帧、last 空帧 | 返回帧 flags 低 2 位 = 3 且 `result.text` |
+| `tencent` | `wss://asr.cloud.tencent.com/asr/v2/{appid}?{签名 query}` | HMAC-SHA1 自签名 | `engineType` (`16k_zh`) | binary PCM 帧，finish 发 `{"type":"end"}` | `final:1`（或累计 `slice_type`） |
+
+**ElevenLabs**（参考 `app/src/main/java/com/brycewg/asrkb/asr/ElevenLabsStreamAsrEngine.kt`）：
+wss URL query 使用 `model_id=<streamModel>&audio_format=pcm_16000&sample_rate=16000&commit_strategy=vad`，
+具体语言时附 ISO-639-1 `language_code`。客户端每片发
+`{message_type:"input_audio_chunk", audio_base_64, commit:false, sample_rate:16000}`；服务端
+`partial_transcript` 是累计稿，`committed_transcript`/`committed_transcript_with_timestamps`
+是已提交全文；`error`/`auth_error` 映射为失败。参考实现默认 `scribe_v3_live`（`Prefs.kt`
+`elevenLabsStreamModel`），实时与批量模型分开配置。
+
+**Soniox**（参考 `SonioxStreamAsrEngine.kt`）：实时 host 与异步 API host **不同**——异步是
+`api.soniox.com`，实时是 `stt-rt.soniox.com`（`Prefs.kt` 的 `SONIOX_WS_URL`）。鉴权用
+`Authorization: Bearer`；连接后先发 config JSON（`model: streamModel`、`audio_format:"pcm_s16le"`、
+`sample_rate:16000`、`num_channels:1`、`enable_endpoint_detection`、`enable_language_identification`、
+具体语言时 `language_hints:[code]` + `language_hints_strict`），随后每片 PCM 作为 binary 帧。
+finish 先发 `{"type":"finalize"}` 再发空字符串帧结束；服务端 token 流里 `is_final` 区分稳定/临时，
+`<end>` 标记句尾，`finished:true` 时以稳定文本收尾。
+
+**DashScope / 阿里云百炼**（参考 `DashscopeStreamAsrEngine.kt`，其实现走 DashScope SDK 的
+`OmniRealtimeConversation`；原始帧规格按官方 WebSocket 文档
+<https://platform.qianwenai.com/docs/api-reference/speech-recognition/qwen-asr-realtime/websocket-api>）：
+`wss {base}/api-ws/v1/realtime?model=<streamModel>`，头 `Authorization: Bearer` +
+`OpenAI-Beta: realtime=v1`；`session.update` 开启 `modalities:["text"]`、
+`input_audio_format:"pcm"`、`sample_rate:16000`、`turn_detection:{type:"server_vad"}`（VAD 模式），
+每片发 base64 `input_audio_buffer.append`，结束发 `session.finish`。服务端
+`conversation.item.input_audio_transcription.text` 的 `text`+`stash` 拼出实时预览，
+`.completed` 的 `transcript` 是最终句，`session.finished` 表示会话结束；`.failed` 与 `error` 映射失败。
+默认实时模型 `qwen3-asr-flash-realtime`（`fun-asr-realtime` 为另一族）；北京与新加坡 base URL 不互通。
+
+**OpenAI Realtime**（参考 `OpenAiRealtimeAsrEngine.kt`）：URL 由 `baseURL` 推到
+`/v1/realtime?intent=transcription`（保留路径前缀，http→ws、https→wss）。官方
+`api.openai.com` 只接受 **24 kHz** PCM（适配器用线性重采样从 16 kHz 升采样），自部署/兼容
+网关用 16 kHz。`session.update` 里 `session.type:"transcription"`、
+`audio.input.format:{type:"audio/pcm", rate}`、`noise_reduction:{type:"near_field"}`、
+`transcription:{model: streamModel, language?, prompt?}`、`turn_detection:{type:"server_vad"}`；
+音频用 base64 `input_audio_buffer.append`；finish 发 `input_audio_buffer.commit`，随后监听
+`input_audio_buffer.committed` / `conversation.item.input_audio_transcription.delta|completed`
+按 item 顺序拼全文。VAD 已自动提交时，额外 commit 可能返回 benign 的
+`buffer too small` 错误——参考实现把它当作「以已有文本收尾」而非失败。
+
+**Volcengine / 火山引擎**（参考 `VolcStreamAsrEngine.kt`、`VolcAuthHeaders.kt`）：
+`wss {base}/api/v3/sauc/bigmodel_async`；鉴权二选一（新控制台 `X-Api-Key` / 旧控制台
+`X-Api-App-Key`+`X-Api-Access-Key`），另加 `X-Api-Resource-Id: streamResourceId`、
+`X-Api-Connect-Id`。二进制帧格式：4 字节头
+`[version|headerSize, msgType|flags, serialization|compression, 0]` + 大端 u32 负载长度 + 负载；
+`open()` 发 **full client request**（msgType=1，JSON+gzip）：`user.uid`、`audio`
+（`format:"pcm"`, `rate:16000`, `bits:16`, `channel:1`, 具体语言时 `language`）、`request`
+（`model_name:"bigmodel"`, `enable_itn`, `enable_punc`, `show_utterances`, `end_window_size`,
+`force_to_speech_time`）；每片音频为 msgType=2、gzip 负载；结束发空负载 + flags=2 的 last 帧。
+服务端帧头后按 msgType 解析：9 = 完整结果（跳 4 字节 sequence，再 u32 长度 + gzip JSON），
+15 = 错误（u32 code + u32 长度 + 消息）；flags 低 2 位为 3 表示最终，`result.text` 即文本。
+**不要**把 gzip/帧偏移写错——这是六家里唯一非 JSON-text 的协议。
+
+**Tencent / 腾讯云**（参考 `TencentStreamAsrEngine.kt`）：`wss://{host}/asr/v2/{appId}?{query}&signature=…`，
+host 默认 `asr.cloud.tencent.com`（可由 baseURL 覆盖）；query 参数按键排序并 URL 编码：
+`engine_model_type`（目录 `engineType`，如 `16k_zh`）、`expired`（now+86400）、`needvad=1`、
+`nonce`、`secretid`、`timestamp`（秒）、`voice_format=1`（PCM）、`voice_id`；签名
+`base64(HMAC-SHA1("{host}/asr/v2/{appId}?{query}", secretKey))` 再 URL 编码追加。连接后 binary
+PCM 帧直接发送，结束发文本 `{"type":"end"}`。服务端 JSON：`code != 0` 为错误（参考实现会忽略
+45000000 的偶发 decode 噪声）；`result.slice_type` 0=开始、1=中间（累计预览 = 已累计 + 本片）、
+2=本句确定（追加）；`final:1` 时 `result.voice_text_str` 为最终全文，否则用累计文本收尾。
+
+**验证边界**：CI 只能对上述帧做协议级单元测试（fake socket / fake emit，无网络、无真实密钥），
+真实鉴权与供应商行为需要用户用自己的 key 在设置页手测；这与批量接口的验证策略一致
+（§18 的手测清单同样适用于实时通道）。若某供应商调整端点/模型，优先改 catalog 字段默认值，
+协议实现只负责读 `settings`。
+
+---
+
 ## 1. 与 DSH 官方 speechProvider 契约的对接
 
 官方 seam（`dsh-experimental-speech-to-text`）每个供应商实现：

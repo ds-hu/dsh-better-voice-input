@@ -2,8 +2,8 @@
 
 [English →](README.en.md)
 
-为 DeepSeek Harness 的 Web GUI 增加 **21 个语音识别服务**，并把输入框变成 DeepSeek App 那样
-**按住说话**的录音入口：支持实时流式转写、浮层文字落位动画，以及可自定义的快捷键长按。
+为 DeepSeek Harness 的 Web GUI 增加 **21 个语音识别服务**（其中 **7 个支持实时流式转写**），并把
+输入框变成 DeepSeek App 那样**按住说话**的录音入口：支持浮层文字落位动画、可自定义的快捷键长按。
 
 ![按住输入框说话：蓝色录音浮层与上滑取消的红色浮层](https://raw.githubusercontent.com/ds-hu/dsh-better-voice-input/main/docs/preview.svg)
 
@@ -14,8 +14,12 @@
   DeepSeek），加上 7 个在本机运行的模型系列（SenseVoice、FunASR Nano、Qwen3-ASR、Parakeet、
   GigaAM、FireRedASR、X-ASR）。在插件面板里选中即用，随时切换。
 - **按住输入框说话。** 桌面与触屏共用同一套长按判定：按住输入框出现全屏录音浮层与实时波形，
-  上滑离开取消区、松手取消，其他位置松手开始转写。挑中支持流式的模型（X-ASR）时，转写文字会
-  在录音过程中实时出现在浮层上方，松手后从屏幕中间平滑飞入输入框。
+  上滑离开取消区、松手取消，其他位置松手开始转写。挑中支持实时流式的模型时，转写文字会在
+  录音过程中实时出现在浮层上方，松手后从屏幕中间平滑飞入输入框。
+- **7 个模型支持实时流式。** 本地 **X-ASR**（480 ms 增量解码），加上 6 家带实时 WebSocket 通道的
+  云端服务：**ElevenLabs、Soniox、阿里云百炼、OpenAI Realtime / OpenAI 兼容、火山引擎、腾讯云**。
+  实时通道与批量模型分开配置（设置页里的「流式模型 / 流式资源 ID」字段），实时失败会自动改用
+  整段录音走批量识别，不会丢话。
 - **自定义快捷键。** 除按住输入框外，还可以在设置里录一个组合键（例如 `Ctrl+Shift+Space`），
   长按它随时开始语音输入；`Esc` 取消，松手插入。桌面、移动端行为一致。
 - **不打扰输入法。** 手机点开键盘、光标在输入框里时，长按输入框不会再触发录音（避免键盘被推走、
@@ -31,33 +35,35 @@
 ![设置页：选择语音服务、下载本地模型、选择松手行为](https://raw.githubusercontent.com/ds-hu/dsh-better-voice-input/main/docs/preview-settings.svg)
 
 1. 安装后在 **Plugins** 面板启用本插件，打开详情页 → **设置**。
-2. 云端/本地两个列表都是「先选模型、再显示设置」：点选一个模型后才展开它自己的表单，
-   移动端不必在几十个输入框之间找。
+2. 设置页按「服务 / 模型 / 交互」分为三个分区，依赖状态与分区切换固定在顶部；
+   云端/本地列表都是「先点选、再在行内展开表单」，移动端不必在几十个输入框之间找。
 3. 选择云端服务并填写 API Key（也支持环境变量兜底；OpenAI 兼容的自部署服务可留空），
    或下载一个本地模型；在「交互」里可以关闭实时文字、在「快捷键」里录一个组合键。
 4. 回到对话，把光标放到要插入文字的位置，按住输入框（或长按快捷键）说话。
 
 ## 云端服务
 
-| 供应商 | 默认模型 | 环境变量 |
-| --- | --- | --- |
-| SiliconFlow 硅基流动 | `FunAudioLLM/SenseVoiceSmall` | `SILICONFLOW_API_KEY` |
-| 火山引擎 | `bigmodel`（flash） | `VOLCENGINE_API_KEY` |
-| ElevenLabs | `scribe_v3` | `ELEVENLABS_API_KEY` |
-| OpenAI / OpenAI 兼容 | `gpt-transcribe`（可自定义） | `OPENAI_API_KEY`（可留空） |
-| OpenRouter | `qwen/qwen3-asr-1.7b` | `OPENROUTER_API_KEY` |
-| 阿里云百炼 | `qwen-audio-3.1-asr-flash` | `DASHSCOPE_API_KEY` |
-| DeepSeek | 服务默认 | `DEEPSEEK_API_KEY` |
-| Google Gemini | `gemini-3.5-transcribe` | `GEMINI_API_KEY` |
-| 小米 MiMo | `mimo-v2.5-asr` | `MIMO_API_KEY` |
-| 腾讯云 | 引擎 `16k_zh` | `TENCENT_ASR_APP_ID` / `TENCENT_ASR_SECRET_ID` / `TENCENT_ASR_SECRET_KEY` |
-| Soniox | `stt-async-v6` | `SONIOX_API_KEY` |
-| 阶跃星辰 | `stepaudio-2.5-asr` | `STEPFUN_API_KEY` |
-| 智谱 GLM | `glm-asr-2512` | `ZHIPU_API_KEY` |
-| Cohere | `cohere-transcribe-03-2026` | `COHERE_API_KEY` |
+| 供应商 | 默认批量模型 | 实时流式模型 | 环境变量 |
+| --- | --- | --- | --- |
+| SiliconFlow 硅基流动 | `FunAudioLLM/SenseVoiceSmall` | — | `SILICONFLOW_API_KEY` |
+| 火山引擎 | `bigmodel`（flash） | 资源 ID `volc.seedasr.sauc.duration` | `VOLCENGINE_API_KEY` |
+| ElevenLabs | `scribe_v3` | `scribe_v3_live` | `ELEVENLABS_API_KEY` |
+| OpenAI / OpenAI 兼容 | `gpt-transcribe`（可自定义） | `gpt-4o-mini-transcribe` | `OPENAI_API_KEY`（可留空） |
+| OpenRouter | `qwen/qwen3-asr-1.7b` | — | `OPENROUTER_API_KEY` |
+| 阿里云百炼 | `qwen-audio-3.1-asr-flash` | `qwen3-asr-flash-realtime` | `DASHSCOPE_API_KEY` |
+| DeepSeek | 服务默认 | — | `DEEPSEEK_API_KEY` |
+| Google Gemini | `gemini-3.5-transcribe` | — | `GEMINI_API_KEY` |
+| 小米 MiMo | `mimo-v2.5-asr` | — | `MIMO_API_KEY` |
+| 腾讯云 | 引擎 `16k_zh` | 引擎 `16k_zh` | `TENCENT_ASR_APP_ID` / `TENCENT_ASR_SECRET_ID` / `TENCENT_ASR_SECRET_KEY` |
+| Soniox | `stt-async-v6` | `stt-rt-v6` | `SONIOX_API_KEY` |
+| 阶跃星辰 | `stepaudio-2.5-asr` | — | `STEPFUN_API_KEY` |
+| 智谱 GLM | `glm-asr-2512` | — | `ZHIPU_API_KEY` |
+| Cohere | `cohere-transcribe-03-2026` | — | `COHERE_API_KEY` |
 
 多数服务支持自定义 base URL（代理、区域端点）与文档化的 model、语言提示等选项；OpenAI 兼容
 一项可以完整指向自建网关（例如把本地 X-ASR 模型以 OpenAI 接口暴露），无需 API Key。
+实时流式模型独立于批量模型配置；「—」表示该供应商暂无公开的实时 WebSocket 接口，仍可正常
+批量识别。
 
 ## 本地模型
 

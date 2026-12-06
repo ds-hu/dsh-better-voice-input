@@ -132,7 +132,7 @@ test('README stays bilingual, feature-first and linked to the technical docs', (
   assert.ok(!files.includes('README.zh-CN.md'), 'the removed duplicate README must not be published')
 })
 
-test('every package ships one 0.2 version and the bundle depends on exactly those versions', () => {
+test('every package ships one 0.3 version and the bundle depends on exactly those versions', () => {
   const version = bundle.version
   assert.match(version, /^\d+\.\d+\.\d+$/)
   for (const dir of ['packages/core', 'packages/service', 'packages/cloud', 'packages/local', 'packages/input']) {
@@ -143,12 +143,18 @@ test('every package ships one 0.2 version and the bundle depends on exactly thos
   }
 })
 
-test('v0.2 marks exactly one streaming family and one optional-key OpenAI-compatible entry', () => {
+test('v0.3 marks seven streaming families and one optional-key OpenAI-compatible entry', () => {
   const streaming = LOCAL_MODELS.filter((record) => record.streaming === true)
-  assert.deepEqual(streaming.map((record) => record.family), ['x-asr'], 'only the native online recognizer streams')
+  assert.deepEqual(streaming.map((record) => record.family), ['x-asr'], 'the local side streams only through X-ASR')
   for (const record of LOCAL_MODELS) {
     if (record !== streaming[0]) assert.notEqual(record.streaming, true, `${record.id} must not claim streaming`)
   }
+  assert.deepEqual(
+    CLOUD_CATALOG.filter((record) => record.streaming === true).map((record) => record.vendor).sort(),
+    ['dashscope', 'elevenlabs', 'openai', 'soniox', 'tencent', 'volc'].sort(),
+    'the six documented realtime websocket vendors are the cloud streaming families',
+  )
+  assert.equal(streaming.length + CLOUD_CATALOG.filter((record) => record.streaming === true).length, 7)
   const openai = CLOUD_CATALOG.find((record) => record.vendor === 'openai')
   assert.ok(openai, 'the OpenAI-compatible entry must exist')
   assert.match(openai.name.zh, /兼容/)
@@ -202,12 +208,14 @@ test('documentation and READMEs describe the v0.2 streaming, shortcut and settin
   const architecture = read('docs/ARCHITECTURE.md')
   const contracts = read('docs/CONTRACTS.md')
   const verification = read('docs/VERIFICATION.md')
-  for (const pattern of [/bviStreaming/, /\/stream\/start/, /shortcut/, /master-detail|先选模型/]) {
+  for (const pattern of [/bviStreaming/, /\/stream\/start/, /shortcut/, /master-detail|先选模型/, /streamingAdapter/, /realtime|实时/]) {
     assert.match(contracts, pattern)
   }
-  for (const pattern of [/streaming/, /flight|飞入/, /shortcut|快捷键/, /master-detail|先选模型/]) {
+  for (const pattern of [/streaming/, /flight|飞入/, /shortcut|快捷键/, /master-detail|先选模型/, /streaming\/session\.js/, /realtime|实时/]) {
     assert.match(architecture, pattern)
   }
+  const research = read('docs/research/cloud-providers.md')
+  assert.match(research, /0\.2 实时 WebSocket/, 'the research doc records the vendor realtime protocols')
   assert.match(verification, /openai-compat-smoke/)
   assert.match(verification, /47626933281/)
   assert.match(verification, /47626928831/)

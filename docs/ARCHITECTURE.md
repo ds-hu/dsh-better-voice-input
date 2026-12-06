@@ -1,6 +1,6 @@
 # Architecture — better voice input for DSH
 
-Status: design of record for v0.1. Everything here is plain ESM JavaScript, no build step.
+Status: design of record for v0.3. Everything here is plain ESM JavaScript, no build step.
 
 ## 1. Product
 
@@ -99,6 +99,18 @@ settings page reports the missing official dependency.
   local X-ASR gateway exposed as an OpenAI `/v1/audio/transcriptions` server can be selected
   directly.
 - Failures throw `Error` messages that the service relays to the UI (no secrets, bounded length).
+- Realtime (v0.3): six vendors also expose a live websocket channel through the optional
+  `provider.bviStreaming` extension — ElevenLabs, Soniox, DashScope, OpenAI Realtime,
+  Volcengine and Tencent. `lib/catalog.js` joins each `streaming: true` record with its protocol
+  module; `lib/streaming/session.js` owns the vendor-neutral lifecycle (credential resolution,
+  language check, `ws` handshake with a 10 s timeout, cumulative partials, one terminal state,
+  15 s finish deadline), `lib/streaming/socket.js` is the only `ws` import, and each vendor file
+  is a pure frame codec (`url/headers/open/push/finish/message/close`) that sends and parses its
+  own protocol through the session's `emit.send`/`emit.partial`/`emit.final`/`emit.fail`
+  callbacks. A failed live take is not fatal: the input component retranscribes the same
+  recording through the batch path, so `streaming: true` never means "live text or nothing".
+  Protocol table and settings fields: `docs/CONTRACTS.md`; wire details:
+  `docs/research/cloud-providers.md` §0.2 and each vendor section.
 
 ### 3.4 Local providers (`local`)
 
@@ -254,10 +266,11 @@ reference; text is centered around 38 % of the viewport height, waveform band ar
   so iOS/desktop autoplay policies are satisfied), AudioWorklet (inline blob module) captures
   Float32 frames and posts RMS/peak meter values at ~30 Hz.
 - Two capture modes share one microphone: **batch** keeps `MediaRecorder` and produces the
-  canonical WAV at release; **streaming** (v0.2, selected provider declares `streaming`) taps the
-  AudioWorklet Float32 frames, downsamples to 16 kHz, chunks every ~200 ms and POSTs them to
-  `/stream/chunk`. If `AudioWorklet` is unavailable the recording transparently falls back to
-  batch. The waveform meter works in both modes.
+  canonical WAV at release; **streaming** (v0.3, selected provider declares `streaming` — local
+  X-ASR or one of the six cloud realtime vendors) taps the AudioWorklet Float32 frames,
+  downsamples to 16 kHz, chunks every ~200 ms and POSTs them to `/stream/chunk`. If
+  `AudioWorklet` is unavailable, or `/stream/start` fails, the recording transparently falls
+  back to batch. The waveform meter works in both modes.
 - Stop: disconnect tracks, resample to 16 kHz linear interpolation, encode canonical mono PCM16
   WAV (44-byte header), enforce `limits.maxAudioBytes`/`maxDurationSeconds`.
 - The recording limit auto-finishes the take instead of dropping it.
@@ -268,7 +281,10 @@ reference; text is centered around 38 % of the viewport height, waveform band ar
 
 - Streaming: `finish` returns the final transcript; a DOM flight clone animates the last live
   line into the composer, then the normal insertion runs (reduced-motion skips the animation).
-  Slide-up cancel or Escape calls `/stream/cancel` and inserts nothing.
+  Slide-up cancel or Escape calls `/stream/cancel` and inserts nothing. If the live session
+  fails or times out (handshake, vendor error, 15 s finish deadline), the same recording is
+  retranscribed through `/transcribe` and inserted normally; the user sees live text only when
+  the channel actually works.
 - `insert` (default): `inputActions.insertText(text, inputActions.captureInsertion())`; if the
   draft moved concurrently, fall back to `setDraft(current + text)`; empty/whitespace -> notice.
 - `send`: insert with the same guards, then `inputActions.submit()` on the next microtask.
@@ -294,8 +310,9 @@ reference; text is centered around 38 % of the viewport height, waveform band ar
   `speechToText` service, local catalog/provision/worker protocol and recognizer-config builders
   (no native load), both browser entries loaded in a `vm` harness (factory contract, placement,
   gesture state machine, WAV encoder, preference handling), streaming session relays and the
-  optional-credential path, and one cross-component test that holds the 21-provider and
-  release/documentation contracts together.
+  optional-credential path, the six cloud realtime frame codecs against the shared session
+  harness (no network: fake socket + fake protocol), and one cross-component test that holds the
+  21-provider and release/documentation contracts together.
 - `npm run lint` is part of `npm run check`; CI (`.github/workflows/ci.yml`) is the only place
   these run, on Node 20 and 22.
 - `.github/workflows/release.yml` publishes core -> service/cloud/local/input -> bundle on a `v*`
@@ -307,11 +324,10 @@ reference; text is centered around 38 % of the viewport height, waveform band ar
   adapter with an **empty API key**, and asserts the transcript plus the absence of an
   authorization header. Neither runs on PRs. Evidence is recorded in `docs/VERIFICATION.md`.
 
-## 7. Non-goals for v0.2
+## 7. Non-goals for v0.3
 
-- Cloud-side streaming: only providers with a native incremental recognizer stream live (currently
-  local X-ASR); cloud vendors stay batch because their streaming transports are WebSocket
-  protocols that deserve their own adapters.
+- Realtime channels for vendors without a documented public websocket (the other eight cloud
+  entries) — they stay batch-only; `streaming` is a per-record catalog fact, not a universal mode.
 - Selecting a browser microphone device (system default only).
 - Downloading models in the browser; all model I/O stays on the host.
 - Replacing the official recording component (both can coexist; keep the official bundle's
