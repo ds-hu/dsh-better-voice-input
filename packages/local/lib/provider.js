@@ -9,6 +9,9 @@
  *   prepare/cancel; preparation is idempotent per variant and one task runs at a time,
  * - `transcribe` — canonical WAV validation through the core helpers, a prepared/standby check,
  *   then one worker round-trip returning `{ text, audioSeconds, inferenceSeconds }`.
+ * - `bviStreaming` — only on families whose catalog record declares `streaming: true` (X-ASR):
+ *   a service-facing live session (`start({ language })` → `push/finish/cancel`) backed by the
+ *   worker's private `/stream/*` routes. The batch `transcribe` path is untouched.
  *
  * The selected variant comes from the official `prepare(options)` call (`options.variant`, an
  * extension of the official type used by our service) with a fallback to the bundle's
@@ -22,10 +25,10 @@
  * @module @ds-hu/dsh-bvi-local/provider
  */
 import { join } from 'node:path'
-import { MAX_WAV_BYTES, validateWav } from '@ds-hu/dsh-bvi-core'
+import { MAX_WAV_BYTES, ProviderError, validateWav } from '@ds-hu/dsh-bvi-core'
 import { SHARED_ASSETS } from '@ds-hu/dsh-bvi-core/catalog/local.js'
 import { downloadSourcesForVariant, ensureVariantInstalled } from './provision/install.js'
-import { WorkerRuntime } from './worker/runtime.js'
+import { MAX_STREAM_CHUNK_BYTES, WorkerError, WorkerRuntime } from './worker/runtime.js'
 
 /** Official preparation phases that describe work in progress. */
 const IN_FLIGHT_PHASES = new Set(['checking', 'downloading', 'loading', 'waking', 'cancelling'])
@@ -44,6 +47,127 @@ function messageOf(error) {
  */
 function bytesOf(value) {
   return typeof value === 'number' && Number.isFinite(value) && value >= 0 ? Math.round(value) : undefined
+}
+
+/**
+ * Map a worker/runtime failure onto the ProviderError taxonomy the service relays to the client.
+ * @param {unknown} error - thrown value.
+ * @returns {import('@ds-hu/dsh-bvi-core').ProviderError} stable provider failure.
+ */
+function streamFailureOf(error) {
+  if (error instanceof ProviderError) return error
+  const message = messageOf(error)
+  const code = error instanceof WorkerError ? error.code : undefined
+  switch (code) {
+    case 'timeout':
+      return new ProviderError('timeout', message, { cause: error })
+    case 'http':
+      return new ProviderError('http', message, { cause: error })
+    case 'protocol':
+      return new ProviderError('parse', message, { cause: error })
+    case 'invalid-input':
+    case 'not-ready':
+    case 'queue-full':
+    case 'disposed':
+      return new ProviderError('unsupported', message, { cause: error })
+    default:
+      return new ProviderError('network', message, { cause: error })
+  }
+}
+
+/** One live streaming session; the service relay forwards its three methods. */
+class LocalStreamingSession {
+  /** @type {'live'|'finishing'|'finished'|'failed'|'cancelled'} */
+  #state = 'live'
+  /** @type {Promise<{ text: string, audioSeconds: number, inferenceSeconds: number }>|null} */
+  #finishPromise = null
+
+  /**
+   * @param {WorkerRuntime} runtime - parent runtime of the prepared worker.
+   * @param {string} streamId - opaque worker session id.
+   * @param {() => void} onEnd - invoked once when the session stops holding the provider slot.
+   */
+  constructor(runtime, streamId, onEnd) {
+    this.#runtime = runtime
+    this.#streamId = streamId
+    this.#onEnd = onEnd
+  }
+
+  /** @type {WorkerRuntime} */
+  #runtime
+  /** @type {string} */
+  #streamId
+  /** @type {() => void} */
+  #onEnd
+
+  /**
+   * Append one PCM16LE mono 16 kHz chunk.
+   * @param {Uint8Array} pcm - raw little-endian samples.
+   * @returns {Promise<{ partial: string }>} cumulative transcript so far.
+   * @throws {ProviderError} when the session is closed or the chunk is invalid.
+   */
+  async push(pcm) {
+    if (this.#state !== 'live') throw new ProviderError('unsupported', 'The streaming session is not live')
+    if (!(pcm instanceof Uint8Array) || pcm.byteLength < 2 || pcm.byteLength % 2 !== 0) {
+      throw new ProviderError('unsupported', 'Streaming audio must be a non-empty Uint8Array of whole PCM16LE samples')
+    }
+    if (pcm.byteLength > MAX_STREAM_CHUNK_BYTES) {
+      throw new ProviderError('unsupported', `Streaming audio chunks must not exceed ${MAX_STREAM_CHUNK_BYTES} bytes`)
+    }
+    try {
+      return await this.#runtime.pushStream(this.#streamId, pcm)
+    } catch (error) {
+      throw streamFailureOf(error)
+    }
+  }
+
+  /**
+   * Finish the session. The first call settles the transcript; later calls join that settlement.
+   * @returns {Promise<{ text: string, audioSeconds: number, inferenceSeconds: number }>} final transcript.
+   * @throws {ProviderError} when the session is closed or the worker failed.
+   */
+  finish() {
+    if (this.#finishPromise !== null) return this.#finishPromise
+    if (this.#state !== 'live') return Promise.reject(new ProviderError('unsupported', 'The streaming session is not live'))
+    this.#state = 'finishing'
+    this.#finishPromise = (async () => {
+      try {
+        const result = await this.#runtime.finishStream(this.#streamId)
+        this.#state = 'finished'
+        return result
+      } catch (error) {
+        this.#state = 'failed'
+        throw streamFailureOf(error)
+      } finally {
+        this.#onEnd()
+      }
+    })()
+    return this.#finishPromise
+  }
+
+  /**
+   * Abort the session and release the worker stream. Idempotent; a finished session is untouched.
+   * @returns {Promise<void>} resolves after the worker acknowledged (or after a failure was swallowed).
+   */
+  async cancel() {
+    if (this.#state === 'cancelled' || this.#state === 'finished' || this.#state === 'failed') return
+    if (this.#state === 'finishing') {
+      try {
+        await this.#finishPromise
+      } catch {
+        // A finish that already failed is reported to its caller, not to the cancelling one.
+      }
+      return
+    }
+    this.#state = 'cancelled'
+    try {
+      await this.#runtime.cancelStream(this.#streamId)
+    } catch {
+      // The worker may be gone; cancelling must still release the provider slot.
+    } finally {
+      this.#onEnd()
+    }
+  }
 }
 
 /**
@@ -69,6 +193,8 @@ export class LocalProvider {
   #preparing = null
   /** @type {Promise<void>|null} */
   #wakePromise = null
+  /** @type {LocalStreamingSession|null} */
+  #stream = null
   /** @type {boolean} */
   #disposed = false
 
@@ -113,6 +239,11 @@ export class LocalProvider {
       prepare: (options) => this.prepare(options),
       cancel: () => this.cancel(),
     }
+    // Our own extension object: only the families that declare `streaming: true` get one, and
+    // official consumers ignore it. The service checks it before accepting /stream/start.
+    this.bviStreaming = this.#options.model.streaming === true
+      ? { start: (options) => this.#startStream(options) }
+      : undefined
   }
 
   /** @type {{ model: Record<string, any>, dataRoot: string, readSelectedVariant: (providerId: string) => Promise<string|undefined>, fetchImpl?: typeof fetch, downloadTimeoutMs?: number, workerOptions: Record<string, any>, logger: (message: string) => void }} */
@@ -127,6 +258,9 @@ export class LocalProvider {
 
   /** @type {{ snapshot: () => { phase: string, [key: string]: any }, subscribe: (listener: () => void) => () => void, prepare: (options?: { variant?: string, downloadSource?: string, signal?: AbortSignal }) => Promise<void>, cancel: () => Promise<void> }} */
   preparation
+
+  /** @type {{ start: (options?: { language?: string }) => Promise<{ push: (pcm: Uint8Array) => Promise<{ partial: string }>, finish: () => Promise<{ text: string, audioSeconds: number, inferenceSeconds: number }>, cancel: () => Promise<void> }> }|undefined} */
+  bviStreaming
 
   /**
    * Latest official preparation state (a detached copy).
@@ -415,6 +549,49 @@ export class LocalProvider {
   }
 
   /**
+   * Open a live streaming session for the service relay.
+   *
+   * The catalog flag `streaming: true` is what lets the service offer this; an unprepared
+   * provider, an in-flight preparation or a second concurrent session are rejected with the
+   * ProviderError taxonomy. A reclaimed (standby) worker is woken exactly like the batch path.
+   * @param {{ language?: string }} [options] - selected language, already validated by the caller.
+   * @returns {Promise<{ push: (pcm: Uint8Array) => Promise<{ partial: string }>, finish: () => Promise<{ text: string, audioSeconds: number, inferenceSeconds: number }>, cancel: () => Promise<void> }>} live session handle.
+   * @throws {ProviderError} when streaming cannot start.
+   */
+  async #startStream(options = {}) {
+    const model = this.#options.model
+    if (this.#disposed) throw new ProviderError('unsupported', `bvi-local: provider ${model.id} is disposed`)
+    if (this.#preparing !== null) throw new ProviderError('unsupported', `${model.name.zh} is still being prepared; wait until it is ready`)
+    if (this.#stream !== null) throw new ProviderError('unsupported', `${model.name.zh} already has an active streaming session`)
+    const active = this.#active
+    if (active === null) throw new ProviderError('unsupported', `${model.name.zh} is not prepared; download the model first`)
+    if (this.#state.phase !== 'ready' && this.#state.phase !== 'standby') {
+      throw new ProviderError('unsupported', this.#state.phase === 'failed'
+        ? `${model.name.zh} is unavailable: ${typeof this.#state.message === 'string' ? this.#state.message : 'the local speech worker stopped'}`
+        : `${model.name.zh} is not prepared; download the model first`)
+    }
+    const language = typeof options.language === 'string' && options.language !== '' ? options.language : 'auto'
+    if (!model.languages.includes(language)) {
+      throw new ProviderError('unsupported', `${model.name.zh} does not support language: ${language}`)
+    }
+    try {
+      if (this.#runtime.snapshot().state !== 'ready') await this.#wake(active)
+      const { streamId } = await this.#runtime.startStream({ language })
+      const session = new LocalStreamingSession(this.#runtime, streamId, () => {
+        if (this.#stream === session) this.#stream = null
+      })
+      this.#stream = session
+      return {
+        push: (pcm) => session.push(pcm),
+        finish: () => session.finish(),
+        cancel: () => session.cancel(),
+      }
+    } catch (error) {
+      throw streamFailureOf(error)
+    }
+  }
+
+  /**
    * Recognize one recording through the prepared worker.
    * @param {{ audio: Uint8Array, language?: string }} input - official speech input.
    * @param {AbortSignal} [signal] - caller cancellation.
@@ -469,6 +646,15 @@ export class LocalProvider {
       } catch {
         // The worker is being torn down anyway.
       }
+    }
+    const stream = this.#stream
+    if (stream !== null) {
+      try {
+        await stream.cancel()
+      } catch {
+        // The worker is being torn down anyway.
+      }
+      this.#stream = null
     }
     await this.#runtime.dispose()
     this.#runtimeUnsubscribe()

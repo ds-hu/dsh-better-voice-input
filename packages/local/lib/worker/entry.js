@@ -9,13 +9,14 @@
  * before readiness exits non-zero so the Host can surface the message in the preparation state.
  *
  * The loopback protocol is private: authenticated `POST /transcribe?language=<code>` with a
- * canonical 16 kHz mono PCM16 WAV body and `GET /health`. Requests are decoded one at a time in
- * arrival order (native inference is synchronous and CPU-bound). Audio never leaves this process,
- * and terminating the process releases every model tensor.
+ * canonical 16 kHz mono PCM16 WAV body, the live `POST /stream/start|chunk|finish|cancel` routes
+ * (X-ASR only) and `GET /health`. Requests are decoded one at a time in arrival order (native
+ * inference is synchronous and CPU-bound; the streaming routes share that serial decode tail).
+ * Audio never leaves this process, and terminating the process releases every model tensor.
  *
  * @module @ds-hu/dsh-bvi-local/worker/entry
  */
-import { timingSafeEqual } from 'node:crypto'
+import { randomUUID, timingSafeEqual } from 'node:crypto'
 import { createServer } from 'node:http'
 import { createRequire } from 'node:module'
 import { join } from 'node:path'
@@ -51,6 +52,14 @@ const XASR_MODEL_CHUNK_SECONDS = 0.480
 const XASR_DRAIN_MAX_LOOPS = 512
 /** Requests accepted before the worker starts answering `429` (the Host caps itself at 4). */
 const MAX_QUEUED_REQUESTS = 8
+/** Largest raw PCM16LE chunk accepted on a live stream (one second is 32 000 bytes). */
+const STREAM_CHUNK_MAX_BYTES = 1024 * 1024
+/** A live stream with no traffic for this long is dropped and its recognizer state collected. */
+const STREAM_IDLE_TIMEOUT_MS = 120_000
+/** PCM16LE frames are two bytes per mono 16 kHz sample. */
+const PCM16_BYTES = 2
+/** The only body type accepted for PCM16LE streaming chunks. */
+const STREAM_CONTENT_TYPE = 'application/octet-stream'
 
 /**
  * Write a fatal diagnostic to stderr and exit non-zero once flushed.
@@ -91,6 +100,48 @@ function requiredString(value, name) {
 }
 
 /**
+ * A streaming protocol violation that is answered with an explicit HTTP status.
+ *
+ * The Host maps the status back onto its own `WorkerError` taxonomy, so a bad stream id, a second
+ * live stream and an oversized chunk stay distinguishable from a crash.
+ */
+class StreamError extends Error {
+  /**
+   * @param {number} status - HTTP status to answer with.
+   * @param {string} message - human-readable explanation.
+   * @param {string} [code] - stable body code (defaults to `invalid-input`).
+   */
+  constructor(status, message, code = 'invalid-input') {
+    super(message)
+    this.name = 'StreamError'
+    this.status = status
+    this.code = code
+  }
+}
+
+/**
+ * Convert one raw PCM16LE block into normalized Float32 samples.
+ * @param {Uint8Array} pcm - little-endian 16-bit mono samples.
+ * @returns {Float32Array} samples in [-1, 1).
+ */
+function pcm16ToFloat32(pcm) {
+  const count = Math.floor(pcm.byteLength / PCM16_BYTES)
+  const view = new DataView(pcm.buffer, pcm.byteOffset, count * PCM16_BYTES)
+  const samples = new Float32Array(count)
+  for (let index = 0; index < count; index += 1) samples[index] = view.getInt16(index * PCM16_BYTES, true) / 32768
+  return samples
+}
+
+/**
+ * Duration of a raw PCM16LE mono 16 kHz block.
+ * @param {number} bytes - accepted stream byte count.
+ * @returns {number} seconds.
+ */
+function pcm16Seconds(bytes) {
+  return bytes / (SAMPLE_RATE * PCM16_BYTES)
+}
+
+/**
  * Decode the canonical WAV body into Float32 samples.
  * @param {Uint8Array} audio - request body.
  * @returns {{ samples: Float32Array, audioSeconds: number }} mono 16 kHz samples and duration.
@@ -105,11 +156,8 @@ function decodeInput(audio) {
   }
   if (parsed.sampleRate !== SAMPLE_RATE) throw new AdapterInputError(`Invalid speech WAV: expected ${SAMPLE_RATE} Hz, received ${parsed.sampleRate} Hz`)
   if (parsed.channels !== 1) throw new AdapterInputError('Invalid speech WAV: expected mono audio')
-  const count = Math.floor(parsed.dataBytes / 2)
-  const samples = new Float32Array(count)
-  const view = new DataView(audio.buffer, audio.byteOffset + parsed.dataOffset, count * 2)
-  for (let index = 0; index < count; index += 1) samples[index] = view.getInt16(index * 2, true) / 32768
-  return { samples, audioSeconds: parsed.dataBytes / (SAMPLE_RATE * 2) }
+  const samples = pcm16ToFloat32(audio.subarray(parsed.dataOffset, parsed.dataOffset + parsed.dataBytes))
+  return { samples, audioSeconds: pcm16Seconds(parsed.dataBytes) }
 }
 
 /**
@@ -136,9 +184,124 @@ function createVad(sherpa, vadPath) {
 }
 
 /**
+ * Decode every chunk the recognizer reports ready, bounded so a stuck recognizer cannot spin.
+ * @param {any} recognizer - OnlineRecognizer.
+ * @param {any} stream - online stream.
+ * @returns {void}
+ */
+function decodeReady(recognizer, stream) {
+  let loops = 0
+  while (recognizer.isReady(stream) && loops < XASR_MAX_DECODE_LOOPS) {
+    recognizer.decode(stream)
+    loops += 1
+  }
+}
+
+/**
+ * Drain the recognizer after the last accepted frame (bounded separately from frame decodes).
+ * @param {any} recognizer - OnlineRecognizer.
+ * @param {any} stream - online stream.
+ * @returns {void}
+ */
+function drainReady(recognizer, stream) {
+  let loops = 0
+  while (recognizer.isReady(stream) && loops < XASR_DRAIN_MAX_LOOPS) {
+    recognizer.decode(stream)
+    loops += 1
+  }
+}
+
+/**
+ * Incremental X-ASR session manager: one live recognizer stream per worker, driven by the Host
+ * over the private `/stream/*` loopback routes.
+ *
+ * The session keeps the exact model configuration used by the batch path; it only splits the
+ * documented shutdown protocol (drain → two 480 ms silence chunks → `inputFinished()` → drain)
+ * from the per-chunk decode loop, and reports the cumulative partial text after every chunk.
+ * A stream that receives no traffic for two minutes is silently dropped (the service also caps
+ * session idle time; this is the worker-side backstop so a vanished browser cannot pin memory).
+ * @param {any} recognizer - loaded OnlineRecognizer.
+ * @param {Record<string, any>} adapter - family adapter (sanitize/validateLanguage policy).
+ * @returns {{
+ *   start: (language: string) => { streamId: string },
+ *   chunk: (streamId: string, pcm: Uint8Array) => { partial: string, bytes: number },
+ *   finish: (streamId: string) => { text: string, audioSeconds: number },
+ *   cancel: (streamId: string) => { ok: true },
+ *   release: () => void,
+ * }} streaming session manager.
+ */
+function createStreamingSession(recognizer, adapter) {
+  /** @type {{ id: string, stream: any, bytes: number, timer: NodeJS.Timeout|undefined }|null} */
+  let live = null
+  /** Drop the live stream and let the GC reclaim its decoder state. @returns {void} */
+  const release = () => {
+    if (live === null) return
+    if (live.timer !== undefined) clearTimeout(live.timer)
+    live = null
+  }
+  /** @returns {void} */
+  const armIdleTimer = () => {
+    if (live === null) return
+    if (live.timer !== undefined) clearTimeout(live.timer)
+    live.timer = setTimeout(release, STREAM_IDLE_TIMEOUT_MS)
+    live.timer.unref?.()
+  }
+  /**
+   * Resolve the live stream named by the Host or throw the matching protocol error.
+   * @param {string} streamId - opaque session id returned by `start`.
+   * @returns {{ id: string, stream: any, bytes: number, timer: NodeJS.Timeout|undefined }} live session.
+   */
+  const requireLive = (streamId) => {
+    if (typeof streamId !== 'string' || streamId === '') throw new StreamError(400, 'A stream id is required')
+    if (live === null || live.id !== streamId) throw new StreamError(404, `Unknown streaming session: ${streamId}`, 'not-found')
+    return live
+  }
+  return {
+    start(language) {
+      adapter.validateLanguage(language)
+      if (live !== null) throw new StreamError(409, 'A streaming session is already active', 'busy')
+      live = { id: randomUUID(), stream: recognizer.createStream(), bytes: 0, timer: undefined }
+      armIdleTimer()
+      return { streamId: live.id }
+    },
+    chunk(streamId, pcm) {
+      const session = requireLive(streamId)
+      session.stream.acceptWaveform({ samples: pcm16ToFloat32(pcm), sampleRate: SAMPLE_RATE })
+      decodeReady(recognizer, session.stream)
+      session.bytes += pcm.byteLength
+      armIdleTimer()
+      return { partial: adapter.sanitize(recognizer.getResult(session.stream).text), bytes: pcm.byteLength }
+    },
+    finish(streamId) {
+      const session = requireLive(streamId)
+      try {
+        drainReady(recognizer, session.stream)
+        // Two model chunks of silence stop the last characters from being dropped (docs §8.3).
+        const padding = new Float32Array(Math.round(XASR_MODEL_CHUNK_SECONDS * SAMPLE_RATE))
+        for (let index = 0; index < XASR_TAIL_PADDING_CHUNKS; index += 1) {
+          session.stream.acceptWaveform({ samples: padding, sampleRate: SAMPLE_RATE })
+          drainReady(recognizer, session.stream)
+        }
+        session.stream.inputFinished()
+        drainReady(recognizer, session.stream)
+        return { text: adapter.sanitize(recognizer.getResult(session.stream).text), audioSeconds: pcm16Seconds(session.bytes) }
+      } finally {
+        release()
+      }
+    },
+    cancel(streamId) {
+      requireLive(streamId)
+      release()
+      return { ok: true }
+    },
+    release,
+  }
+}
+
+/**
  * Own one loaded recognizer and the family-specific decode policy.
  * @param {{ sherpa: any, model: Record<string, any>, variant: Record<string, any>, paths: Record<string, string>, adapter: Record<string, any>, config: Record<string, any> }} options - loaded runtime.
- * @returns {{ transcribe: (audio: Uint8Array, language: string) => Record<string, any> }} synchronous transcription handle.
+ * @returns {{ transcribe: (audio: Uint8Array, language: string) => Record<string, any>, streaming?: ReturnType<typeof createStreamingSession> }} synchronous transcription handle plus the optional live-stream manager.
  */
 function createTranscriber(options) {
   const { sherpa, model, adapter, paths, config } = options
@@ -151,7 +314,12 @@ function createTranscriber(options) {
 
   if (model.runtime.kind === 'online') {
     const recognizer = new sherpa.OnlineRecognizer(adapter.configure(paths, { threads }))
-    return { transcribe: (audio, language) => transcribeOnline(recognizer, adapter, audio, language) }
+    const transcribe = (audio, language) => transcribeOnline(recognizer, adapter, audio, language)
+    // Live streaming is a documented X-ASR capability only; another online model would have to
+    // bring its own incremental shutdown protocol before it could advertise `streaming: true`.
+    return model.family === 'x-asr'
+      ? { transcribe, streaming: createStreamingSession(recognizer, adapter) }
+      : { transcribe }
   }
 
   const recognizer = new sherpa.OfflineRecognizer(adapter.configure(paths, { threads, language: 'auto' }))
@@ -248,30 +416,19 @@ function transcribeOnline(recognizer, adapter, audio, language) {
   adapter.validateLanguage(language)
   const { samples, audioSeconds } = decodeInput(audio)
   const stream = recognizer.createStream()
-  const drain = () => {
-    let loops = 0
-    while (recognizer.isReady(stream) && loops < XASR_DRAIN_MAX_LOOPS) {
-      recognizer.decode(stream)
-      loops += 1
-    }
-  }
   for (let offset = 0; offset < samples.length; offset += XASR_FRAME_SAMPLES) {
     stream.acceptWaveform({ samples: samples.subarray(offset, offset + XASR_FRAME_SAMPLES), sampleRate: SAMPLE_RATE })
-    let loops = 0
-    while (recognizer.isReady(stream) && loops < XASR_MAX_DECODE_LOOPS) {
-      recognizer.decode(stream)
-      loops += 1
-    }
+    decodeReady(recognizer, stream)
   }
-  drain()
+  drainReady(recognizer, stream)
   // Two model chunks of silence stop the last characters from being dropped (docs §8.3).
   const padding = new Float32Array(Math.round(XASR_MODEL_CHUNK_SECONDS * SAMPLE_RATE))
   for (let index = 0; index < XASR_TAIL_PADDING_CHUNKS; index += 1) {
     stream.acceptWaveform({ samples: padding, sampleRate: SAMPLE_RATE })
-    drain()
+    drainReady(recognizer, stream)
   }
   stream.inputFinished()
-  drain()
+  drainReady(recognizer, stream)
   return { text: adapter.sanitize(recognizer.getResult(stream).text), audioSeconds }
 }
 
@@ -289,7 +446,14 @@ async function readBody(request) {
 
 /**
  * Bind the authenticated loopback listener.
- * @param {{ token: string, maxAudioBytes: number, transcribe: (audio: Uint8Array, language: string) => { text: string, audioSeconds: number }, family: string, variantId: string }} options - server configuration.
+ * @param {{
+ *   token: string,
+ *   maxAudioBytes: number,
+ *   transcribe: (audio: Uint8Array, language: string) => { text: string, audioSeconds: number },
+ *   streaming?: ReturnType<typeof createStreamingSession>,
+ *   family: string,
+ *   variantId: string,
+ * }} options - server configuration; `streaming` is present only for X-ASR.
  * @returns {Promise<{ port: number, close: () => Promise<void> }>} listening server handle.
  */
 async function startServer(options) {
@@ -326,6 +490,87 @@ async function startServer(options) {
     if (request.method === 'GET' && url.pathname === '/health') {
       request.resume()
       reply(200, { ok: true, family: options.family, variant: options.variantId })
+      return
+    }
+    /**
+     * Answer one failed streaming request (protocol violations carry their own status).
+     * @param {unknown} error - thrown value.
+     * @returns {void}
+     */
+    const replyStreamFailure = (error) => {
+      if (error instanceof StreamError) {
+        reply(error.status, { error: error.message, code: error.code })
+        return
+      }
+      const isInput = error instanceof AdapterInputError
+      reply(isInput ? 400 : 500, {
+        error: error instanceof Error ? error.message : String(error),
+        ...isInput ? { code: 'invalid-input' } : {},
+      })
+    }
+    if (request.method === 'POST' && url.pathname.startsWith('/stream/')) {
+      const streaming = options.streaming
+      if (streaming === undefined) {
+        request.resume()
+        reply(400, { error: 'Live streaming is only available for the X-ASR family', code: 'invalid-input' })
+        return
+      }
+      if (url.pathname === '/stream/start') {
+        request.resume()
+        try {
+          reply(200, streaming.start(url.searchParams.get('language') ?? 'auto'))
+        } catch (error) {
+          replyStreamFailure(error)
+        }
+        return
+      }
+      const streamId = url.searchParams.get('stream') ?? ''
+      if (url.pathname === '/stream/chunk') {
+        const length = Number(request.headers['content-length'])
+        if (!Number.isSafeInteger(length) || length < PCM16_BYTES || length > STREAM_CHUNK_MAX_BYTES || length % PCM16_BYTES !== 0) {
+          request.resume()
+          reply(413, { error: 'Invalid streaming chunk size', code: 'invalid-input' })
+          return
+        }
+        const contentType = String(request.headers['content-type'] ?? '').split(';', 1)[0].trim().toLowerCase()
+        if (contentType !== STREAM_CONTENT_TYPE) {
+          request.resume()
+          reply(415, { error: 'Streaming chunks must be application/octet-stream', code: 'invalid-input' })
+          return
+        }
+        void (async () => {
+          try {
+            const pcm = await readBody(request)
+            if (pcm.byteLength !== length) throw new StreamError(413, 'Streaming chunk body does not match its declared size')
+            reply(200, await enqueue(() => streaming.chunk(streamId, pcm)))
+          } catch (error) {
+            replyStreamFailure(error)
+          }
+        })()
+        return
+      }
+      if (url.pathname === '/stream/finish') {
+        request.resume()
+        void (async () => {
+          try {
+            reply(200, await enqueue(() => streaming.finish(streamId)))
+          } catch (error) {
+            replyStreamFailure(error)
+          }
+        })()
+        return
+      }
+      if (url.pathname === '/stream/cancel') {
+        request.resume()
+        try {
+          reply(200, streaming.cancel(streamId))
+        } catch (error) {
+          replyStreamFailure(error)
+        }
+        return
+      }
+      request.resume()
+      reply(404, { error: 'Unknown endpoint', code: 'not-found' })
       return
     }
     if (request.method !== 'POST' || url.pathname !== '/transcribe') {
@@ -414,6 +659,7 @@ async function main() {
     maxAudioBytes,
     family,
     variantId,
+    streaming: transcriber.streaming,
     transcribe: (audio, language) => {
       const started = performance.now()
       const { text, audioSeconds } = transcriber.transcribe(audio, language)

@@ -16,7 +16,7 @@ import { join } from 'node:path'
 import { setTimeout as delay } from 'node:timers/promises'
 import { fileURLToPath } from 'node:url'
 
-import { WorkerError, WorkerRuntime } from '../packages/local/lib/worker/runtime.js'
+import { MAX_STREAM_CHUNK_BYTES, WorkerError, WorkerRuntime } from '../packages/local/lib/worker/runtime.js'
 
 const FIXTURE_ENTRY = fileURLToPath(new URL('./fixtures/fake-local-worker.mjs', import.meta.url))
 
@@ -29,6 +29,8 @@ const MODE = {
   garbageReadiness: 4194308,
   slowResponse: 4194309,
   neverRespond: 4194310,
+  streamStartRejected: 4194311,
+  crashOnStream: 4194312,
 }
 
 /**
@@ -204,4 +206,114 @@ test('cancelling a preparation signal aborts a silent start', async (t) => {
   controller.abort(new Error('prepare cancelled'))
   await assert.rejects(starting, /prepare cancelled/)
   await waitFor(() => runtime.snapshot().state === 'idle')
+})
+
+test('a live stream round-trips partials and finishes with the final transcript', async (t) => {
+  const runtime = createRuntime()
+  t.after(() => runtime.dispose())
+  await runtime.ensureStarted(startRequest())
+  const { streamId } = await runtime.startStream({ language: 'zh' })
+  assert.equal(typeof streamId, 'string')
+  assert.equal(runtime.snapshot().streaming, true)
+  assert.deepEqual(await runtime.pushStream(streamId, new Uint8Array(1000)), { partial: 'partial:1000:zh' })
+  assert.deepEqual(await runtime.pushStream(streamId, new Uint8Array(3000)), { partial: 'partial:4000:zh' })
+  const result = await runtime.finishStream(streamId)
+  assert.equal(result.text, 'final:4000:zh')
+  assert.equal(result.audioSeconds, 4000 / 32000)
+  assert.ok(Number.isFinite(result.inferenceSeconds) && result.inferenceSeconds >= 0 && result.inferenceSeconds < 5)
+  assert.equal(runtime.snapshot().streaming, false)
+  assert.equal(runtime.snapshot().state, 'ready')
+})
+
+test('one live streaming session at a time and unknown stream ids are rejected', async (t) => {
+  const runtime = createRuntime()
+  t.after(() => runtime.dispose())
+  await runtime.ensureStarted(startRequest())
+  const { streamId } = await runtime.startStream()
+  await assert.rejects(runtime.startStream(), (error) => error instanceof WorkerError && error.code === 'queue-full')
+  await assert.rejects(
+    runtime.pushStream('not-a-session', new Uint8Array(2)),
+    (error) => error instanceof WorkerError && error.code === 'invalid-input',
+  )
+  assert.deepEqual(await runtime.cancelStream(streamId), { ok: true })
+  assert.equal(runtime.snapshot().streaming, false)
+  await assert.rejects(
+    runtime.pushStream(streamId, new Uint8Array(2)),
+    (error) => error instanceof WorkerError && error.code === 'not-ready',
+  )
+  assert.deepEqual(await runtime.cancelStream(streamId), { ok: false })
+})
+
+test('streaming chunks are validated before any worker request', async (t) => {
+  const runtime = createRuntime()
+  t.after(() => runtime.dispose())
+  await runtime.ensureStarted(startRequest())
+  const { streamId } = await runtime.startStream()
+  await assert.rejects(runtime.pushStream(streamId, new Uint8Array(0)), (error) => error instanceof WorkerError && error.code === 'invalid-input')
+  await assert.rejects(runtime.pushStream(streamId, new Uint8Array(3)), (error) => error instanceof WorkerError && error.code === 'invalid-input')
+  await assert.rejects(
+    runtime.pushStream(streamId, new Uint8Array(MAX_STREAM_CHUNK_BYTES + 2)),
+    (error) => error instanceof WorkerError && error.code === 'invalid-input',
+  )
+  // A rejected chunk must not break the session.
+  assert.deepEqual(await runtime.pushStream(streamId, new Uint8Array(2)), { partial: 'partial:2:auto' })
+  await runtime.cancelStream(streamId)
+})
+
+test('a live stream keeps the worker awake and queues batch transcriptions', async (t) => {
+  const runtime = createRuntime({ idleTimeoutMs: 120 })
+  t.after(() => runtime.dispose())
+  await runtime.ensureStarted(startRequest())
+  const { streamId } = await runtime.startStream({ language: 'en' })
+  await delay(250)
+  assert.equal(runtime.snapshot().state, 'ready', 'the idle timer must not reclaim a live stream')
+  let transcribed = false
+  const pending = runtime.transcribe({ audio: new Uint8Array(48), language: 'en' }).then((result) => {
+    transcribed = true
+    return result
+  })
+  await delay(100)
+  assert.equal(transcribed, false, 'a batch transcription waits until the stream is released')
+  const final = await runtime.finishStream(streamId)
+  assert.equal(final.text, 'final:0:en')
+  const result = await pending
+  assert.equal(result.text, 'ok:48:en')
+  await waitFor(() => runtime.snapshot().state === 'idle')
+})
+
+test('a worker-side streaming start failure maps onto the runtime taxonomy', async (t) => {
+  const runtime = createRuntime()
+  t.after(() => runtime.dispose())
+  await runtime.ensureStarted(startRequest({ maxAudioBytes: MODE.streamStartRejected }))
+  await assert.rejects(
+    runtime.startStream(),
+    (error) => error instanceof WorkerError && error.code === 'invalid-input' && /start rejected/.test(error.message),
+  )
+  assert.equal(runtime.snapshot().streaming, false)
+})
+
+test('dispose releases a live streaming session and refuses later pushes', async (t) => {
+  const runtime = createRuntime()
+  t.after(() => runtime.dispose())
+  await runtime.ensureStarted(startRequest())
+  const { streamId } = await runtime.startStream()
+  await runtime.dispose()
+  assert.equal(runtime.snapshot().state, 'idle')
+  assert.equal(runtime.snapshot().streaming, false)
+  await assert.rejects(runtime.pushStream(streamId, new Uint8Array(2)), /disposed/)
+})
+
+test('a worker crash during a live stream is reported and releases the session', async (t) => {
+  const runtime = createRuntime()
+  t.after(() => runtime.dispose())
+  await runtime.ensureStarted(startRequest({ maxAudioBytes: MODE.crashOnStream }))
+  const { streamId } = await runtime.startStream()
+  await assert.rejects(
+    runtime.pushStream(streamId, new Uint8Array(2)),
+    (error) => error instanceof WorkerError && error.code === 'crash',
+  )
+  await waitFor(() => runtime.snapshot().state === 'failed')
+  assert.equal(runtime.snapshot().streaming, false)
+  await runtime.ensureStarted(startRequest())
+  assert.equal(runtime.snapshot().state, 'ready')
 })

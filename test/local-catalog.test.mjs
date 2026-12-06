@@ -254,3 +254,19 @@ test('shared assets describe the Silero VAD and optional punctuation models', ()
   const fp32 = punctuation.variants.find((variant) => variant.id === 'punct-fp32')
   for (const file of fp32.files) assert.match(file.url, PINNED_REVISION)
 })
+
+test('only X-ASR declares the live streaming extension', () => {
+  const streaming = LOCAL_MODELS.filter((model) => model.streaming === true)
+  assert.deepEqual(streaming.map((model) => model.family), ['x-asr'], 'exactly the X-ASR family streams')
+  for (const model of LOCAL_MODELS) {
+    if (model.family === 'x-asr') continue
+    assert.ok(
+      model.streaming === undefined || model.streaming === false,
+      `${model.family} must not declare streaming`,
+    )
+  }
+  const xasr = streaming[0]
+  assert.equal(xasr.runtime.kind, 'online')
+  assert.equal(xasr.runtime.segmentation, 'streaming')
+  assert.ok(xasr.languages.includes('auto'))
+})

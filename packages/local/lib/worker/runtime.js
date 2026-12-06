@@ -12,6 +12,11 @@
  * start a fresh process without re-downloading anything. `dispose()` synchronously withdraws the
  * worker and joins its exit, so unloading the provider never leaves an orphan process.
  *
+ * The streaming client (`startStream/pushStream/finishStream/cancelStream`) speaks the worker's
+ * X-ASR `/stream/*` routes over the same transport. One live stream is tracked per runtime: it
+ * suppresses the idle reclaim, keeps ordinary transcriptions waiting until it is released (the
+ * native recognizer is shared), and is dropped when the worker crashes or the runtime is stopped.
+ *
  * @module @ds-hu/dsh-bvi-local/worker/runtime
  */
 import { fork } from 'node:child_process'
@@ -35,6 +40,10 @@ export const DEFAULT_MAX_PENDING = 4
 const DEFAULT_GRACE_MS = 1_000
 /** Default worker entry next to this module. */
 const DEFAULT_ENTRY_PATH = fileURLToPath(new URL('./entry.js', import.meta.url))
+/** Largest raw PCM16LE chunk forwarded to a streaming worker (the service matches this bound). */
+export const MAX_STREAM_CHUNK_BYTES = 1024 * 1024
+/** Smallest meaningful streaming chunk (one mono 16 kHz PCM16 sample). */
+const MIN_STREAM_CHUNK_BYTES = 2
 
 /** A worker that is unavailable, crashed, timed out or rejected input, with a stable code. */
 export class WorkerError extends Error {
@@ -111,6 +120,10 @@ export class WorkerRuntime {
   #lifetime = new AbortController()
   /** @type {boolean} */
   #stopping = false
+  /** @type {{ id: string, language: string }|null} */
+  #stream = null
+  /** @type {Set<() => void>} */
+  #streamWaiters = new Set()
 
   /**
    * @param {{
@@ -155,10 +168,11 @@ export class WorkerRuntime {
   }
 
   /**
-   * @returns {{ state: 'idle'|'starting'|'ready'|'failed', message?: string }} latest runtime state.
+   * @returns {{ state: 'idle'|'starting'|'ready'|'failed', message?: string, streaming: boolean }} latest runtime state.
    */
   snapshot() {
-    return this.#message === undefined ? { state: this.#state } : { state: this.#state, message: this.#message }
+    const snapshot = { state: this.#state, streaming: this.#stream !== null }
+    return this.#message === undefined ? snapshot : { ...snapshot, message: this.#message }
   }
 
   /**
@@ -189,13 +203,114 @@ export class WorkerRuntime {
   #scheduleIdle() {
     this.#clearIdle()
     const { idleTimeoutMs } = this.#options
-    if (!(idleTimeoutMs > 0) || this.#disposed || this.#state !== 'ready' || this.#pending > 0) return
+    if (!(idleTimeoutMs > 0) || this.#disposed || this.#state !== 'ready' || this.#pending > 0 || this.#stream !== null) return
     this.#idleTimer = setTimeout(() => {
       this.#idleTimer = undefined
       if (this.#state !== 'ready' || this.#pending > 0) return
       void this.stop('idle').catch(() => undefined)
     }, idleTimeoutMs)
     this.#idleTimer.unref?.()
+  }
+
+  /**
+   * Release the live streaming session and wake the transcriptions waiting on it.
+   * @returns {void}
+   */
+  #releaseStream() {
+    this.#stream = null
+    for (const resolve of this.#streamWaiters) resolve()
+    this.#streamWaiters.clear()
+    this.#scheduleIdle()
+  }
+
+  /**
+   * Resolve once no streaming session is live.
+   * @param {AbortSignal|undefined} signal - caller cancellation.
+   * @returns {Promise<void>} resolves when the stream was released.
+   */
+  #streamIdle(signal) {
+    if (this.#stream === null) return Promise.resolve()
+    return raceWithAbort(new Promise((resolve) => { this.#streamWaiters.add(resolve) }), signal)
+  }
+
+  /**
+   * Validate that a known live stream is being addressed on a ready worker.
+   * @param {string} streamId - opaque session id returned by `startStream`.
+   * @returns {{ id: string, language: string }} the live session.
+   * @throws {WorkerError} when the runtime, worker or session is not in the expected state.
+   */
+  #requireStream(streamId) {
+    if (this.#disposed) throw new WorkerError('disposed', 'The local speech worker runtime is disposed')
+    if (this.#state !== 'ready' || this.#worker === null) {
+      throw new WorkerError('not-ready', this.#state === 'failed' && this.#message !== undefined
+        ? this.#message
+        : 'The local speech worker is not running; prepare the model first')
+    }
+    const stream = this.#stream
+    if (stream === null) throw new WorkerError('not-ready', 'No local streaming session is active')
+    if (stream.id !== streamId) throw new WorkerError('invalid-input', `Unknown local streaming session: ${String(streamId)}`)
+    return stream
+  }
+
+  /**
+   * Map a non-200 streaming answer onto the runtime error taxonomy.
+   * @param {number} status - HTTP status.
+   * @param {Record<string, any>} payload - parsed body.
+   * @param {string} action - short infinitive for the fallback message.
+   * @returns {WorkerError} the mapped failure.
+   */
+  #streamFailure(status, payload, action) {
+    const detail = typeof payload.error === 'string' ? payload.error : `Local speech worker returned HTTP ${status}`
+    if (status === 400 || status === 404 || status === 413 || status === 415) return new WorkerError('invalid-input', detail)
+    if (status === 409 || status === 429) return new WorkerError('queue-full', detail)
+    return new WorkerError('http', `${detail} (while trying to ${action})`)
+  }
+
+  /**
+   * POST one authenticated loopback request and parse the JSON answer.
+   * @param {string} path - route with query string.
+   * @param {{ body?: Uint8Array, contentType?: string, signal?: AbortSignal, timeoutMs?: number, label?: string }} [options] - body, headers and cancellation.
+   * @returns {Promise<{ status: number, payload: Record<string, any> }>} response status and parsed body.
+   * @throws {WorkerError} when the worker is not ready, timed out or the transport failed.
+   */
+  async #request(path, options = {}) {
+    const info = this.#worker
+    if (this.#disposed) throw new WorkerError('disposed', 'The local speech worker runtime is disposed')
+    if (this.#state !== 'ready' || info === null) {
+      throw new WorkerError('not-ready', this.#state === 'failed' && this.#message !== undefined
+        ? this.#message
+        : 'The local speech worker is not running; prepare the model first')
+    }
+    const label = options.label ?? 'Local speech worker request'
+    const timeoutMs = options.timeoutMs ?? this.#options.inferenceTimeoutMs
+    const timeout = AbortSignal.timeout(timeoutMs)
+    let timedOut = false
+    timeout.addEventListener('abort', () => { timedOut = true }, { once: true })
+    const combined = options.signal === undefined ? timeout : AbortSignal.any([options.signal, timeout])
+    /** @type {Record<string, string>} */
+    const headers = { authorization: `Bearer ${info.token}` }
+    if (options.contentType !== undefined) headers['content-type'] = options.contentType
+    if (options.body !== undefined) headers['content-length'] = String(options.body.byteLength)
+    /** @type {Response} */
+    let response
+    try {
+      response = await this.#options.fetchImpl(`http://127.0.0.1:${info.port}${path}`, {
+        method: 'POST',
+        headers,
+        body: options.body,
+        signal: combined,
+      })
+    } catch (error) {
+      if (options.signal !== undefined && options.signal.aborted) throw abortReasonOf(options.signal)
+      if (timedOut) {
+        await this.stop('timeout').catch(() => undefined)
+        throw new WorkerError('timeout', `${label} timed out after ${timeoutMs} ms`)
+      }
+      throw new WorkerError('crash', `${label} failed: ${messageOf(error)}`, { cause: error })
+    }
+    const payload = await response.json().catch(() => ({}))
+    if (!isPlainObject(payload)) return { status: response.status, payload: {} }
+    return { status: response.status, payload }
   }
 
   /**
@@ -332,13 +447,18 @@ export class WorkerRuntime {
         this.#clearIdle()
         if (this.#disposed) {
           this.#setState('idle')
+          this.#releaseStream()
           return
         }
-        if (this.#stopping) return
+        if (this.#stopping) {
+          this.#releaseStream()
+          return
+        }
         const tail = stderrTail.trim()
         const detail = `Local speech worker exited (${signalName ?? `code ${code}`})${tail === '' ? '' : `: ${tail}`}`
         this.#options.logger(detail)
         this.#setState('failed', detail)
+        this.#releaseStream()
       })
       this.#setState('ready')
       this.#scheduleIdle()
@@ -403,6 +523,9 @@ export class WorkerRuntime {
 
   /**
    * Recognize one canonical WAV recording.
+   *
+   * A live streaming session owns the recognizer until it finishes or is cancelled, so a batch
+   * transcription issued meanwhile waits for it instead of racing the same native model.
    * @param {{ audio: Uint8Array, language: string, signal?: AbortSignal }} request - audio and language hint.
    * @returns {Promise<{ text: string, audioSeconds: number, inferenceSeconds: number }>} transcript.
    * @throws {WorkerError} when the worker is unavailable, busy, timed out or rejected the audio.
@@ -410,55 +533,33 @@ export class WorkerRuntime {
   async transcribe(request) {
     const { audio, language, signal } = request
     if (this.#disposed) throw new WorkerError('disposed', 'The local speech worker runtime is disposed')
-    const info = this.#worker
-    if (this.#state !== 'ready' || info === null) {
+    if (this.#state !== 'ready' || this.#worker === null) {
       throw new WorkerError('not-ready', this.#state === 'failed' && this.#message !== undefined
         ? this.#message
         : 'The local speech worker is not running; prepare the model first')
     }
+    if (this.#stream !== null) await this.#streamIdle(signal)
     if (this.#pending >= this.#options.maxPending) {
       throw new WorkerError('queue-full', `The local speech worker already has ${this.#pending} pending transcriptions`)
     }
     this.#pending += 1
     this.#clearIdle()
-    const timeout = AbortSignal.timeout(this.#options.inferenceTimeoutMs)
-    let timedOut = false
-    timeout.addEventListener('abort', () => { timedOut = true }, { once: true })
-    const combined = signal === undefined ? timeout : AbortSignal.any([signal, timeout])
-    const url = `http://127.0.0.1:${info.port}/transcribe?language=${encodeURIComponent(language)}`
     const job = async () => {
-      combined.throwIfAborted()
-      let response
-      try {
-        response = await this.#options.fetchImpl(url, {
-          method: 'POST',
-          headers: {
-            authorization: `Bearer ${info.token}`,
-            'content-type': 'audio/wav',
-            'content-length': String(audio.byteLength),
-          },
-          body: audio,
-          signal: combined,
-        })
-      } catch (error) {
-        if (signal !== undefined && signal.aborted) throw abortReasonOf(signal)
-        if (timedOut) {
-          await this.stop('timeout').catch(() => undefined)
-          throw new WorkerError('timeout', `Local transcription timed out after ${this.#options.inferenceTimeoutMs} ms`)
-        }
-        throw new WorkerError('crash', `Local speech worker request failed: ${messageOf(error)}`, { cause: error })
-      }
-      /** @type {Record<string, any>} */
-      const payload = await response.json().catch(() => ({}))
-      if (response.status === 200) {
+      const { status, payload } = await this.#request(`/transcribe?language=${encodeURIComponent(language)}`, {
+        body: audio,
+        contentType: 'audio/wav',
+        signal,
+        label: 'Local transcription',
+      })
+      if (status === 200) {
         if (typeof payload.text !== 'string' || typeof payload.audioSeconds !== 'number' || typeof payload.inferenceSeconds !== 'number') {
           throw new WorkerError('protocol', 'Local speech worker returned an invalid transcript payload')
         }
         return { text: payload.text, audioSeconds: payload.audioSeconds, inferenceSeconds: payload.inferenceSeconds }
       }
-      const detail = typeof payload.error === 'string' ? payload.error : `Local speech worker returned HTTP ${response.status}`
-      if (response.status === 400 || response.status === 413) throw new WorkerError('invalid-input', detail)
-      if (response.status === 429) throw new WorkerError('queue-full', detail)
+      const detail = typeof payload.error === 'string' ? payload.error : `Local speech worker returned HTTP ${status}`
+      if (status === 400 || status === 413) throw new WorkerError('invalid-input', detail)
+      if (status === 429) throw new WorkerError('queue-full', detail)
       throw new WorkerError('http', detail)
     }
     const run = this.#tail.then(job, job)
@@ -472,12 +573,116 @@ export class WorkerRuntime {
   }
 
   /**
+   * Open one live streaming session on the X-ASR worker.
+   * @param {{ language?: string, signal?: AbortSignal }} [request] - selected language and cancellation.
+   * @returns {Promise<{ streamId: string }>} opaque worker session id.
+   * @throws {WorkerError} when the worker is not ready or already has a live stream.
+   */
+  async startStream(request = {}) {
+    const language = typeof request.language === 'string' && request.language !== '' ? request.language : 'auto'
+    if (this.#disposed) throw new WorkerError('disposed', 'The local speech worker runtime is disposed')
+    if (this.#stream !== null) throw new WorkerError('queue-full', 'A local streaming session is already active')
+    const { status, payload } = await this.#request(`/stream/start?language=${encodeURIComponent(language)}`, {
+      signal: request.signal,
+      label: 'Local streaming start',
+    })
+    if (status !== 200) throw this.#streamFailure(status, payload, 'start the streaming session')
+    if (typeof payload.streamId !== 'string' || payload.streamId === '') {
+      throw new WorkerError('protocol', 'Local speech worker returned an invalid streaming session')
+    }
+    this.#stream = { id: payload.streamId, language }
+    this.#clearIdle()
+    return { streamId: payload.streamId }
+  }
+
+  /**
+   * Push one raw PCM16LE mono 16 kHz chunk into the live session.
+   * @param {string} streamId - opaque session id returned by `startStream`.
+   * @param {Uint8Array} pcm - PCM16LE bytes.
+   * @param {{ signal?: AbortSignal }} [request] - caller cancellation.
+   * @returns {Promise<{ partial: string }>} cumulative transcript so far (may be empty).
+   * @throws {WorkerError} when the session is gone or the chunk is invalid.
+   */
+  async pushStream(streamId, pcm, request = {}) {
+    this.#requireStream(streamId)
+    if (!(pcm instanceof Uint8Array) || pcm.byteLength < MIN_STREAM_CHUNK_BYTES || pcm.byteLength % 2 !== 0) {
+      throw new WorkerError('invalid-input', 'Streaming audio must be a non-empty Uint8Array of whole PCM16LE samples')
+    }
+    if (pcm.byteLength > MAX_STREAM_CHUNK_BYTES) {
+      throw new WorkerError('invalid-input', `Streaming audio chunks must not exceed ${MAX_STREAM_CHUNK_BYTES} bytes`)
+    }
+    const { status, payload } = await this.#request(`/stream/chunk?stream=${encodeURIComponent(streamId)}`, {
+      body: pcm,
+      contentType: 'application/octet-stream',
+      signal: request.signal,
+      label: 'Local streaming chunk',
+    })
+    if (status !== 200) throw this.#streamFailure(status, payload, 'push streaming audio')
+    if (typeof payload.partial !== 'string') {
+      throw new WorkerError('protocol', 'Local speech worker returned an invalid streaming partial')
+    }
+    return { partial: payload.partial }
+  }
+
+  /**
+   * Finish the live session with the documented drain protocol and return the final transcript.
+   * @param {string} streamId - opaque session id returned by `startStream`.
+   * @param {{ signal?: AbortSignal }} [request] - caller cancellation.
+   * @returns {Promise<{ text: string, audioSeconds: number, inferenceSeconds: number }>} final transcript.
+   * @throws {WorkerError} when the session is gone or the worker failed.
+   */
+  async finishStream(streamId, request = {}) {
+    const stream = this.#requireStream(streamId)
+    const started = performance.now()
+    try {
+      const { status, payload } = await this.#request(`/stream/finish?stream=${encodeURIComponent(streamId)}`, {
+        signal: request.signal,
+        label: 'Local streaming finish',
+      })
+      if (status !== 200) throw this.#streamFailure(status, payload, 'finish the streaming session')
+      if (typeof payload.text !== 'string' || typeof payload.audioSeconds !== 'number' || !Number.isFinite(payload.audioSeconds)) {
+        throw new WorkerError('protocol', 'Local speech worker returned an invalid streaming transcript')
+      }
+      return {
+        text: payload.text,
+        audioSeconds: payload.audioSeconds,
+        inferenceSeconds: (performance.now() - started) / 1000,
+      }
+    } finally {
+      if (this.#stream === stream) this.#releaseStream()
+    }
+  }
+
+  /**
+   * Cancel the live session. Tolerant: a session that is already gone answers `{ ok: false }`.
+   * @param {string} streamId - opaque session id returned by `startStream`.
+   * @param {{ signal?: AbortSignal }} [request] - caller cancellation.
+   * @returns {Promise<{ ok: boolean }>} whether the worker acknowledged the cancel.
+   * @throws {WorkerError} when the worker itself is not running.
+   */
+  async cancelStream(streamId, request = {}) {
+    const stream = this.#stream
+    if (stream === null || stream.id !== streamId) return { ok: false }
+    try {
+      const { status, payload } = await this.#request(`/stream/cancel?stream=${encodeURIComponent(streamId)}`, {
+        signal: request.signal,
+        label: 'Local streaming cancel',
+      })
+      if (status !== 200) throw this.#streamFailure(status, payload, 'cancel the streaming session')
+      return { ok: true }
+    } finally {
+      if (this.#stream === stream) this.#releaseStream()
+    }
+  }
+
+  /**
    * Stop the worker process (idle reclaim, variant switch, timeout or dispose).
    * @param {string} [reason] - diagnostic reason passed to the logger.
    * @returns {Promise<void>} resolves after the child process exited.
    */
   async stop(reason = 'stop') {
     this.#clearIdle()
+    this.#releaseStream()
     const info = this.#worker
     if (info === null) {
       if (!this.#disposed && this.#state === 'starting') this.#setState('idle')
@@ -510,6 +715,7 @@ export class WorkerRuntime {
     this.#disposed = true
     this.#lifetime.abort(new Error('The local speech worker runtime was disposed'))
     this.#clearIdle()
+    this.#releaseStream()
     const starting = this.#starting
     if (starting !== null) {
       try {

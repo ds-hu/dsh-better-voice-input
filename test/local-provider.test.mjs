@@ -6,7 +6,8 @@
  * `info` metadata, the official preparation phases (snapshot/subscribe/prepare/cancel, including
  * idempotency and cancellation), canonical WAV validation at the seam, variant selection
  * (explicit, prepared or configured fallback), standby wake-ups after the idle timeout, variant
- * switching, and full disposal.
+ * switching, full disposal, and the X-ASR-only `bviStreaming` extension (start/push/finish/cancel,
+ * session state machine, ProviderError mapping).
  *
  * The provider is driven end-to-end through the real installer and the deterministic fake worker
  * fixture: downloads come from a loopback HTTP server and no native library is loaded.
@@ -18,6 +19,7 @@ import { join } from 'node:path'
 import { setTimeout as delay } from 'node:timers/promises'
 import { fileURLToPath } from 'node:url'
 
+import { ProviderError } from '../packages/core/lib/http.js'
 import { WavError, encodeWav } from '../packages/core/lib/wav.js'
 import { createLocalProvider } from '../packages/local/lib/provider.js'
 import { scratch, sendBytes, sha256, startServer } from './fixtures/harness.mjs'
@@ -71,7 +73,7 @@ function makeVariant(origin, id, parts) {
 /**
  * @param {string} origin - loopback origin.
  * @param {Array<{ entry: Record<string, any> }>} variants - prepared variants.
- * @param {{ idleTimeoutMs?: number, readSelectedVariant?: Function, family?: string, name?: { zh: string, en: string }, languages?: string[] }} [options] - fixture options.
+ * @param {{ idleTimeoutMs?: number, readSelectedVariant?: Function, family?: string, name?: { zh: string, en: string }, languages?: string[], runtime?: Record<string, any>, streaming?: boolean }} [options] - fixture options.
  * @returns {Record<string, any>} catalog-shaped model record.
  */
 function makeModel(origin, variants, options = {}) {
@@ -83,15 +85,35 @@ function makeModel(origin, variants, options = {}) {
     downloadSources: [origin],
     defaultVariant: variants[0].entry.id,
     variants: variants.map((variant) => variant.entry),
-    runtime: { kind: 'offline', threads: 1, vad: 'none', segmentation: 'whole' },
+    runtime: options.runtime ?? { kind: 'offline', threads: 1, vad: 'none', segmentation: 'whole' },
+    ...options.streaming === true ? { streaming: true } : {},
     setupEstimate: { recommendedDiskBytes: 1_000_000, expectedMemoryBytes: 500_000, minimumMinutes: 1, maximumMinutes: 3 },
   }
+}
+
+/** Catalog runtime of the only family that advertises live streaming. */
+const XASR_RUNTIME = { kind: 'online', threads: 1, vad: 'none', segmentation: 'streaming' }
+
+/**
+ * @param {Record<string, any>} [overrides] - extra fixture options.
+ * @returns {Record<string, any>} fixture options shaped like the X-ASR catalog record.
+ */
+function xasrOptions(overrides = {}) {
+  return { family: 'x-asr', runtime: XASR_RUNTIME, streaming: true, ...overrides }
+}
+
+/**
+ * @param {number} samples - number of PCM16LE mono samples.
+ * @returns {Uint8Array} silent chunk bytes.
+ */
+function pcmChunk(samples) {
+  return new Uint8Array(samples * 2)
 }
 
 /**
  * Start a model server, build a provider and register cleanup.
  * @param {import('node:test').TestContext} t - test context.
- * @param {{ specs?: Record<string, Array<{ relativePath: string, payload: Buffer, path: string }>>, variantIds?: Record<string, string>, slowPaths?: string[], failPaths?: string[], idleTimeoutMs?: number, readSelectedVariant?: Function, family?: string, languages?: string[], name?: { zh: string, en: string } }} [options] - fixture layout.
+ * @param {{ specs?: Record<string, Array<{ relativePath: string, payload: Buffer, path: string }>>, variantIds?: Record<string, string>, slowPaths?: string[], failPaths?: string[], idleTimeoutMs?: number, readSelectedVariant?: Function, family?: string, languages?: string[], name?: { zh: string, en: string }, runtime?: Record<string, any>, streaming?: boolean }} [options] - fixture layout.
  * @returns {Promise<{ harness: Awaited<ReturnType<typeof startServer>>, root: string, model: Record<string, any>, provider: ReturnType<typeof createLocalProvider> }>} fixture.
  */
 async function createFixture(t, options = {}) {
@@ -363,4 +385,105 @@ test('unsubscribing stops preparation notifications', async (t) => {
   unsubscribe()
   await provider.preparation.prepare({ variant: 'tiny-int8' })
   assert.equal(calls, 0)
+})
+
+test('only the family that declares streaming exposes bviStreaming', async (t) => {
+  const { provider } = await createFixture(t)
+  assert.equal(provider.bviStreaming, undefined)
+  const streaming = await createFixture(t, xasrOptions())
+  assert.equal(typeof streaming.provider.bviStreaming.start, 'function')
+})
+
+test('bviStreaming streams cumulative partials and finishes with the final transcript', async (t) => {
+  const { provider } = await createFixture(t, xasrOptions())
+  await provider.preparation.prepare({ variant: 'tiny-int8' })
+  const session = await provider.bviStreaming.start({ language: 'zh' })
+  assert.equal(provider.preparation.snapshot().phase, 'ready')
+  assert.deepEqual(await session.push(pcmChunk(500)), { partial: 'partial:1000:zh' })
+  assert.deepEqual(await session.push(pcmChunk(1000)), { partial: 'partial:3000:zh' })
+  const result = await session.finish()
+  assert.equal(result.text, 'final:3000:zh')
+  assert.equal(result.audioSeconds, 3000 / 32000)
+  assert.ok(Number.isFinite(result.inferenceSeconds) && result.inferenceSeconds >= 0)
+  // finish() settles exactly once and a later finish/cancel do not disturb it.
+  const again = await session.finish()
+  assert.deepEqual(again, result)
+  await session.cancel()
+})
+
+test('a streaming finish is idempotent even when called concurrently', async (t) => {
+  const { provider } = await createFixture(t, xasrOptions())
+  await provider.preparation.prepare({ variant: 'tiny-int8' })
+  const session = await provider.bviStreaming.start()
+  await session.push(pcmChunk(250))
+  const [first, second] = await Promise.all([session.finish(), session.finish()])
+  assert.deepEqual(first, second)
+  assert.equal(first.text, 'final:500:auto')
+})
+
+test('cancel releases the streaming session and rejects later audio', async (t) => {
+  const { provider } = await createFixture(t, xasrOptions())
+  await provider.preparation.prepare({ variant: 'tiny-int8' })
+  const session = await provider.bviStreaming.start({ language: 'en' })
+  await session.push(pcmChunk(100))
+  await session.cancel()
+  await session.cancel()
+  await assert.rejects(session.push(pcmChunk(100)), (error) => error instanceof ProviderError && error.code === 'unsupported')
+  await assert.rejects(session.finish(), (error) => error instanceof ProviderError && error.code === 'unsupported')
+  // The provider slot is free again.
+  const second = await provider.bviStreaming.start({ language: 'en' })
+  await session.cancel()
+  await second.cancel()
+})
+
+test('streaming rejects invalid chunks and a second concurrent session', async (t) => {
+  const { provider } = await createFixture(t, xasrOptions())
+  await provider.preparation.prepare({ variant: 'tiny-int8' })
+  const session = await provider.bviStreaming.start({ language: 'zh' })
+  await assert.rejects(session.push(new Uint8Array(0)), (error) => error instanceof ProviderError && error.code === 'unsupported')
+  await assert.rejects(session.push(new Uint8Array(3)), (error) => error instanceof ProviderError && error.code === 'unsupported')
+  await assert.rejects(
+    session.push(new Uint8Array(1024 * 1024 + 2)),
+    (error) => error instanceof ProviderError && error.code === 'unsupported',
+  )
+  await assert.rejects(
+    provider.bviStreaming.start({ language: 'zh' }),
+    (error) => error instanceof ProviderError && error.code === 'unsupported' && /already has an active streaming session/.test(error.message),
+  )
+  // The rejected chunks did not break the session.
+  assert.deepEqual(await session.push(pcmChunk(2)), { partial: 'partial:4:zh' })
+  await session.cancel()
+})
+
+test('streaming start requires a prepared, ready provider and a supported language', async (t) => {
+  const { provider } = await createFixture(t, xasrOptions())
+  await assert.rejects(
+    provider.bviStreaming.start(),
+    (error) => error instanceof ProviderError && error.code === 'unsupported' && /not prepared/.test(error.message),
+  )
+  await provider.preparation.prepare({ variant: 'tiny-int8' })
+  await assert.rejects(
+    provider.bviStreaming.start({ language: 'fr' }),
+    (error) => error instanceof ProviderError && error.code === 'unsupported' && /does not support language/.test(error.message),
+  )
+})
+
+test('streaming wakes a standby worker', async (t) => {
+  const { provider } = await createFixture(t, xasrOptions({ idleTimeoutMs: 120 }))
+  await provider.preparation.prepare({ variant: 'tiny-int8' })
+  await waitForPhase(provider, 'standby')
+  const session = await provider.bviStreaming.start({ language: 'en' })
+  assert.equal(provider.preparation.snapshot().phase, 'ready')
+  assert.deepEqual(await session.push(pcmChunk(50)), { partial: 'partial:100:en' })
+  const result = await session.finish()
+  assert.equal(result.text, 'final:100:en')
+})
+
+test('dispose cancels an active streaming session', async (t) => {
+  const { provider } = await createFixture(t, xasrOptions())
+  await provider.preparation.prepare({ variant: 'tiny-int8' })
+  const session = await provider.bviStreaming.start()
+  await session.push(pcmChunk(10))
+  await provider.dispose()
+  await assert.rejects(session.push(pcmChunk(10)), (error) => error instanceof ProviderError && error.code === 'unsupported')
 })

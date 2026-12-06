@@ -14,6 +14,12 @@
  * - `4194308`: prints a non-JSON readiness line.
  * - `4194309`: answers transcriptions after 400 ms (queue/concurrency tests).
  * - `4194310`: never answers a transcription (inference timeout test).
+ * - `4194311`: answers `/stream/start` with HTTP 400 (streaming failure mapping test).
+ * - `4194312`: exits with code 3 while handling the first streaming chunk.
+ *
+ * The normal modes also speak the private X-ASR streaming routes (`/stream/start|chunk|finish|
+ * cancel`): the partial text is `partial:<acceptedBytes>:<language>`, the final text is
+ * `final:<acceptedBytes>:<language>` and `audioSeconds` is `acceptedBytes / 32000`.
  */
 import { createServer } from 'node:http'
 
@@ -44,6 +50,9 @@ if (mode === 4194307) {
   process.stdout.write('not-json\n')
   setInterval(() => undefined, 1_000)
 } else {
+  /** @type {{ id: string, language: string, bytes: number }|null} */
+  let live = null
+  let nextStream = 1
   const server = createServer((request, response) => {
     /** @param {number} status - HTTP status. @param {Record<string, any>} body - JSON body. */
     const reply = (status, body) => {
@@ -60,6 +69,61 @@ if (mode === 4194307) {
       reply(200, { ok: true, family: payload.family, variant: payload.variantId })
       return
     }
+    const url = new URL(request.url, 'http://127.0.0.1')
+    if (request.method === 'POST' && url.pathname.startsWith('/stream/')) {
+      /**
+       * Deterministic stand-in for the worker's live-stream routes.
+       * @param {string} route - request pathname.
+       * @returns {void}
+       */
+      const handleStream = (route) => {
+        if (route === '/stream/start') {
+          request.resume()
+          if (mode === 4194311) {
+            reply(400, { error: 'streaming start rejected' })
+            return
+          }
+          if (live !== null) {
+            reply(409, { error: 'A streaming session is already active' })
+            return
+          }
+          live = { id: `fake-stream-${nextStream}`, language: url.searchParams.get('language') ?? 'auto', bytes: 0 }
+          nextStream += 1
+          reply(200, { streamId: live.id })
+          return
+        }
+        void (async () => {
+          const chunks = []
+          for await (const chunk of request) chunks.push(chunk)
+          const streamId = url.searchParams.get('stream') ?? ''
+          if (live === null || live.id !== streamId) {
+            reply(404, { error: `Unknown streaming session: ${streamId}` })
+            return
+          }
+          if (route === '/stream/chunk') {
+            if (mode === 4194312) process.exit(3)
+            const bytes = chunks.reduce((sum, chunk) => sum + chunk.length, 0)
+            live.bytes += bytes
+            reply(200, { partial: `partial:${live.bytes}:${live.language}`, bytes })
+            return
+          }
+          if (route === '/stream/finish') {
+            const result = { text: `final:${live.bytes}:${live.language}`, audioSeconds: live.bytes / 32000 }
+            live = null
+            reply(200, result)
+            return
+          }
+          if (route === '/stream/cancel') {
+            live = null
+            reply(200, { ok: true })
+            return
+          }
+          reply(404, { error: 'Unknown endpoint' })
+        })()
+      }
+      handleStream(url.pathname)
+      return
+    }
     if (request.method !== 'POST' || !request.url.startsWith('/transcribe')) {
       request.resume()
       reply(404, { error: 'Unknown endpoint' })
@@ -69,7 +133,7 @@ if (mode === 4194307) {
       const chunks = []
       for await (const chunk of request) chunks.push(chunk)
       const audioBytes = chunks.reduce((sum, chunk) => sum + chunk.length, 0)
-      const language = new URL(request.url, 'http://127.0.0.1').searchParams.get('language') ?? 'auto'
+      const language = url.searchParams.get('language') ?? 'auto'
       if (mode === 4194306) process.exit(3)
       if (mode === 4194310) return
       /** @returns {void} */

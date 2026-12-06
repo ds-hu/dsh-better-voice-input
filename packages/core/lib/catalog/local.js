@@ -23,6 +23,9 @@
  *   `OnlineRecognizer` in 200 ms frames.
  * - `downloadSources` lists the origins a user may pick for an explicit preparation
  *   download; the provider rejects origins it does not advertise.
+ * - `streaming: true` is only set on the family whose worker also serves the live
+ *   `/stream/*` protocol (X-ASR). The service advertises it and attaches
+ *   `provider.bviStreaming`; every other family stays batch-only.
  *
  * @module @ds-hu/dsh-bvi-core/catalog/local
  */
@@ -749,6 +752,7 @@ export const LOCAL_MODELS = [
       "https://hf-mirror.com"
     ],
     "defaultVariant": "x-asr-480ms",
+    "streaming": true,
     "runtime": {
       "kind": "online",
       "threads": 2,
