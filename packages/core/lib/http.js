@@ -153,12 +153,14 @@ function mergeHeaders(defaults, provided) {
   const merged = new Map()
   for (const [key, value] of Object.entries(defaults)) merged.set(key.toLowerCase(), [key, value])
   if (provided !== undefined) {
+    /** @type {any} */
+    const headersLike = provided
     const source =
-      typeof (/** @type {any} */ (provided).forEach) === 'function'
+      typeof headersLike.forEach === 'function'
         ? (() => {
             /** @type {[string, string][]} */
             const pairs = []
-            /** @type {any} */ (provided).forEach((value, key) => pairs.push([String(key), String(value)]))
+            headersLike.forEach((value, key) => pairs.push([String(key), String(value)]))
             return pairs
           })()
         : Array.isArray(provided)
