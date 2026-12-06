@@ -36,6 +36,12 @@ Dependency direction: `bundle -> {service, cloud, local, input}`, `{service, clo
 `input` talks to `service` over the same-origin HTTP API, so it does not depend on the official
 client UI being enabled.
 
+The two model catalogs ship as **data-only** modules inside core (`core/lib/catalog/cloud.js` and
+`core/lib/catalog/local.js`): the service renders its settings page from that metadata without
+depending on either row package, while the request code (cloud adapters) and recognizer
+configuration (local worker adapters) stay in their owning packages. All packages are released at
+one version, so catalog edits and their adapters ship together.
+
 ## 3. Host design
 
 ### 3.1 Speech provider contract (official seam)
