@@ -549,7 +549,7 @@ test('streaming client: start carries the selection, chunks are binary PCM and p
 
 test('streaming client: audio captured before /stream/start resolves is still relayed', async () => {
   let releaseStart
-  const fetchImpl = async (url, init = {}) => {
+  const fetchImpl = async (url) => {
     const target = String(url)
     if (target.endsWith('/stream/start')) {
       await new Promise((resolve) => { releaseStart = resolve })
