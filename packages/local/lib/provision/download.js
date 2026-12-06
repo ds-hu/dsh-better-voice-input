@@ -50,18 +50,6 @@ export class DownloadError extends Error {
 }
 
 /**
- * @param {AbortSignal} signal - aborted signal.
- * @returns {Error} the caller's abort reason or a plain abort error.
- */
-function abortReasonOf(signal) {
-  const reason = signal.reason
-  if (reason instanceof Error) return reason
-  const error = new Error('The download was cancelled')
-  error.name = 'AbortError'
-  return error
-}
-
-/**
  * @param {AbortSignal|undefined} signal - cancellation signal.
  * @returns {void}
  * @throws {Error} when the signal is already aborted.
