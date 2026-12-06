@@ -111,6 +111,29 @@ function buildZip(entries) {
   return Buffer.concat([...localParts, centralDirectory, eocd])
 }
 
+/**
+ * Wait until a directory is empty (or absent).
+ *
+ * Cancelling an installation rejects the waiter as soon as the abort signal fires; the shared task
+ * still removes its `.part` file afterwards, so tests poll briefly instead of observing the
+ * intermediate state.
+ * @param {string} directory - directory created by an installation attempt.
+ * @param {number} [timeoutMs] - polling budget.
+ * @returns {Promise<void>} resolves once no partial file remains.
+ */
+async function waitForEmpty(directory, timeoutMs = 2_000) {
+  const deadline = Date.now() + timeoutMs
+  for (;;) {
+    const names = await readdir(directory).catch(() => [])
+    if (names.length === 0) return
+    if (Date.now() > deadline) {
+      assert.deepEqual(names, [])
+      return
+    }
+    await delay(10)
+  }
+}
+
 /* ------------------------------------------------------------------------------------------------
  * Downloads
  * ---------------------------------------------------------------------------------------------- */
@@ -467,17 +490,17 @@ test('ensureVariantInstalled joins concurrent installations of the same variant'
 test('ensureVariantInstalled installs and shares the Silero VAD asset', async (t) => {
   const vad = Buffer.from('silero-vad-bytes')
   const parts = [{ relativePath: 'model.int8.onnx', payload: Buffer.from('sensevoice-model'), path: '/model.int8.onnx' }]
+  const payloads = new Map(parts.map((part) => [part.path, part.payload]))
+  payloads.set('/vad.onnx', vad)
+  payloads.set('/second-model.onnx', Buffer.from('second-model'))
   const harness = await startServer((request, response) => {
-    if (request.url === '/vad.onnx') {
-      sendBytes(response, vad)
-      return
-    }
-    const part = parts.find((entry) => entry.path === request.url)
-    if (part !== undefined) sendBytes(response, part.payload)
-    else {
+    const payload = payloads.get(request.url ?? '')
+    if (payload === undefined) {
       response.writeHead(404)
       response.end()
+      return
     }
+    sendBytes(response, payload)
   })
   t.after(() => harness.close())
   const root = await scratch(t)
@@ -585,8 +608,7 @@ test('ensureVariantInstalled is cancellable and leaves no partial files', async 
   await assert.rejects(pending, /cancelled by test/)
   const directory = variantDirectory(root, model, variant)
   await assert.rejects(stat(join(directory, 'model.onnx')), { code: 'ENOENT' })
-  const leftover = await readdir(directory).catch(() => [])
-  assert.deepEqual(leftover.filter((name) => name.includes('.part')), [])
+  await waitForEmpty(directory)
 })
 
 test('ensureSharedAsset installs once and downloadSourcesForVariant filters origins', async (t) => {
