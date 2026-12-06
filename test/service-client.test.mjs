@@ -188,15 +188,17 @@ test('dictionaries are complete and every key the page uses exists in both langu
     assert.ok(dictionaries.en[key].length > 0, `${key} en value`)
   }
 
-  // Every dictionary key written as a literal in the source must exist in both dictionaries.
-  const literalKeys = new Set()
-  const pattern = /'((?:dependency|selection|language|cloud|local|preferences|notes|error|summary|retry|save|saving|saved|clear|cancel|loading)[A-Za-z0-9._]*)'/gu
+  // Every key the source translates (direct calls) or maps from an official phase exists.
+  const callKeys = new Set()
+  const callPattern = /(?:translateFn|translate|localize|\bt)\(\s*'([^']+)'/gu
   let match
-  while ((match = pattern.exec(source)) !== null) {
-    if (!match[1].endsWith('.')) literalKeys.add(match[1])
-  }
-  assert.ok(literalKeys.size > 30)
-  for (const key of literalKeys) {
+  while ((match = callPattern.exec(source)) !== null) callKeys.add(match[1])
+  assert.ok(callKeys.size > 40, `expected the page to translate many keys, got ${callKeys.size}`)
+  const dottedKeys = new Set()
+  const dottedPattern = /'((?:local|cloud|dependency|selection|language|preferences|notes|error|summary)\.[A-Za-z0-9_.]+)'/gu
+  while ((match = dottedPattern.exec(source)) !== null) dottedKeys.add(match[1])
+  assert.ok(dottedKeys.size > 50, `expected the phase maps to cover many keys, got ${dottedKeys.size}`)
+  for (const key of [...callKeys, ...dottedKeys]) {
     assert.ok(key in dictionaries.zh, `zh dictionary is missing ${key}`)
     assert.ok(key in dictionaries.en, `en dictionary is missing ${key}`)
   }
