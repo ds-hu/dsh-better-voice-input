@@ -209,8 +209,8 @@ test('documentation and READMEs describe the v0.2 streaming, shortcut and settin
     assert.match(architecture, pattern)
   }
   assert.match(verification, /openai-compat-smoke/)
-  assert.match(verification, /47623932598/)
-  assert.match(verification, /47624239963/)
+  assert.match(verification, /47626933281/)
+  assert.match(verification, /47626928831/)
   const zh = read('README.md')
   const en = read('README.en.md')
   assert.match(zh, /流式/)

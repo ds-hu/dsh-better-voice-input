@@ -47,7 +47,7 @@ both the cumulative partial text and the final transcript:
 
 | Check | Workflow run | Result |
 | --- | --- | --- |
-| X-ASR batch + live streaming | [47624239963](https://github.com/ds-hu/dsh-better-voice-input/actions/runs/47624239963) | batch “开放时间早上九点至下午五点”; streaming produced 8 partial updates and the same final text |
+| X-ASR batch + live streaming | [47626928831](https://github.com/ds-hu/dsh-better-voice-input/actions/runs/47626928831) | batch “开放时间早上九点至下午五点” (0.75 s inference); streaming produced 8 partial updates and the same final text |
 
 Sample: the 5.59 s Chinese test clip shipped upstream with the SenseVoice model; a fresh cache
 download was verified file by file against the pinned SHA-256 digests on each run (including the
@@ -65,7 +65,7 @@ through the real `bvi-cloud-openai` adapter.
 
 | Check | Workflow run | Result |
 | --- | --- | --- |
-| OpenAI-compatible, keyless | [47623932598](https://github.com/ds-hu/dsh-better-voice-input/actions/runs/47623932598) | cloud transcript equals the local model output (“开放时间早上九点至下午五点”); server logged `authorization=none`; exactly one request, WAV bytes forwarded unchanged |
+| OpenAI-compatible, keyless | [47626933281](https://github.com/ds-hu/dsh-better-voice-input/actions/runs/47626933281) | cloud transcript equals the local model output (“开放时间早上九点至下午五点”); server logged `authorization=none`; exactly one request, WAV bytes forwarded unchanged |
 
 ## What is not verified end-to-end
 
