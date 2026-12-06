@@ -15,6 +15,11 @@ publishing.
 - v0.3.0 pre-merge run on the feature branch:
   [47636376413](https://github.com/ds-hu/dsh-better-voice-input/actions/runs/47636376413) —
   406 tests on Node 20 and 22 (eslint clean, every package tarball verified at 0.3.0).
+- v0.4.0 pre-merge run on the feature branch:
+  [47644994498](https://github.com/ds-hu/dsh-better-voice-input/actions/runs/47644994498) —
+  430 tests on Node 20 and 22 (eslint clean, every package tarball verified at 0.4.0). The 24 new
+  tests cover in-place directory verification, provider source switching and streaming,
+  `/prepare` persistence/forwarding and the settings-card controls.
 - Test suites: core config store / WAV / HTTP / cloud provider factory, 14 cloud wire-format
   adapters against recorded responses, six cloud realtime frame codecs plus the shared session
   lifecycle (fake transport) and the `ws` seam against loopback servers, service API, streaming
@@ -163,6 +168,32 @@ upgrades with
 `plugin_manager` → `remove_bundle @ds-hu/dsh-better-voice-input` → `install_bundle
 @ds-hu/dsh-better-voice-input@0.3.0`; the plugin's data under `$DSH_HOME/better-voice-input/`
 (config and downloaded local models) is independent of the package install.
+
+## Release v0.4.0
+
+The tag `v0.4.0` ran the same pipeline on the tagged tree — quality gate (Node 22), publish-file
+verification, `npm publish --provenance` for all six packages, a registry poll until every
+package resolved, then the GitHub release:
+
+| Check | Run | Result |
+| --- | --- | --- |
+| Pre-merge CI (feature branch) | [47644994498](https://github.com/ds-hu/dsh-better-voice-input/actions/runs/47644994498) | success on Node 20 and Node 22: 430 tests, eslint clean, six package tarballs verified at `0.4.0` |
+| Release pipeline | [47645100858](https://github.com/ds-hu/dsh-better-voice-input/actions/runs/47645100858) | success: tag/version check, same gate on the tagged tree, all six packages published and visible at `0.4.0`, GitHub release created |
+| Registry | `npm view <name>@0.4.0` for the six names | version `0.4.0` |
+| Profile upgrade | `plugin_manager` remove 0.3.0 → install 0.4.0 on the running `web` profile | applied; manifest and `node_modules` resolve at `0.4.0`, no warnings; `GET /api/better-voice-input/state` answers the host auth fence (401 unauthenticated) instead of 404, so the eleven routes are mounted |
+
+The GitHub release is
+[v0.4.0](https://github.com/ds-hu/dsh-better-voice-input/releases/tag/v0.4.0). A running profile
+upgrades with
+`plugin_manager` → `remove_bundle @ds-hu/dsh-better-voice-input` → `install_bundle
+@ds-hu/dsh-better-voice-input@0.4.0`; the plugin's data under `$DSH_HOME/better-voice-input/`
+(config, downloaded models) is independent of the package install, and an existing model directory
+is verified in place without copying it.
+
+The real X-ASR directory of the maintainer machine is imported through the settings page as a
+manual acceptance step (see the reuse checklist above); the same code path also runs on real files
+in `local-models-smoke.yml`, which re-prepares the downloaded variant through
+`prepare({ modelDir })` and transcribes again.
 
 ## What is not verified end-to-end
 
