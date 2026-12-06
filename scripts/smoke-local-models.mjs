@@ -149,6 +149,21 @@ function makeHarness(dataRoot, modelsRoot) {
 }
 
 /**
+ * Render a failed preparation snapshot (message, failing step, download diagnostics) for the log.
+ * @param {Record<string, any>} snapshot - provider preparation state.
+ * @returns {string} one readable line.
+ */
+function describePreparation(snapshot) {
+  if (!snapshot || typeof snapshot !== 'object') return String(snapshot)
+  const parts = []
+  if (snapshot.message) parts.push(String(snapshot.message))
+  if (snapshot.step) parts.push(`step=${snapshot.step}`)
+  if (snapshot.download && typeof snapshot.download === 'object') parts.push(`download=${JSON.stringify(snapshot.download)}`)
+  if (snapshot.error) parts.push(`error=${/** @type {any} */ (snapshot.error).message ?? snapshot.error}`)
+  return parts.length > 0 ? parts.join(' | ') : JSON.stringify(snapshot)
+}
+
+/**
  * Wait until a provider's preparation leaves the in-flight phases, or fail after `timeoutMs`.
  * @param {Record<string, any>} preparation - provider preparation handle.
  * @param {number} timeoutMs - maximum wait.
@@ -167,7 +182,7 @@ async function waitForReady(preparation, timeoutMs) {
     }
     if (phase === 'ready') return
     if (phase === 'failed' || phase === 'cancelled') {
-      throw new Error(`preparation ended in ${phase}${snapshot && snapshot.error ? `: ${/** @type {any} */ (snapshot.error).message ?? snapshot.error}` : ''}`)
+      throw new Error(`preparation ended in ${phase}: ${describePreparation(snapshot)}`)
     }
     await new Promise((resolve) => setTimeout(resolve, 1000))
   }
