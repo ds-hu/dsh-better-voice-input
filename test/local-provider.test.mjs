@@ -36,8 +36,11 @@ const ALT_SPEC = [
 ]
 
 const SLOW_TOTAL = 4 * 1024 * 1024
+/** More than the downloader's 1 MiB progress step, so a stalling transfer is visibly downloading. */
+const SLOW_HOLD_BYTES = 2 * 1024 * 1024
+const SLOW_PATH = '/slow/model.int8.onnx'
 const SLOW_SPEC = [
-  { relativePath: 'model.int8.onnx', payload: Buffer.alloc(SLOW_TOTAL), path: '/slow/model.int8.onnx' },
+  { relativePath: 'model.int8.onnx', payload: Buffer.alloc(SLOW_TOTAL), path: SLOW_PATH },
 ]
 
 /**
@@ -109,8 +112,9 @@ async function createFixture(t, options = {}) {
     }
     if (slowPaths.has(pathname)) {
       response.writeHead(200, { 'content-type': 'application/octet-stream', 'content-length': String(SLOW_TOTAL) })
-      response.write(Buffer.alloc(1024))
-      // Keep the body open; the test cancels the preparation from the outside.
+      // Emit enough bytes to pass the downloader's progress step, then keep the body open until
+      // the test cancels the preparation from the outside.
+      response.write(Buffer.alloc(SLOW_HOLD_BYTES))
       return
     }
     const payload = payloads.get(pathname)
@@ -270,7 +274,7 @@ test('asking for another variant switches the installation and the worker', asyn
 test('cancel stops a running preparation and another variant can then be prepared', async (t) => {
   const { provider, root } = await createFixture(t, {
     specs: { 'slow-int8': SLOW_SPEC, 'tiny-int8': TINY_SPEC },
-    slowPaths: ['/slow/model.onnx'],
+    slowPaths: [SLOW_PATH],
   })
   const pending = provider.preparation.prepare({ variant: 'slow-int8' })
   await waitForPhase(provider, 'downloading')
@@ -285,7 +289,7 @@ test('cancel stops a running preparation and another variant can then be prepare
 test('a second differing prepare is rejected while one is in flight', async (t) => {
   const { provider } = await createFixture(t, {
     specs: { 'slow-int8': SLOW_SPEC, 'tiny-int8': TINY_SPEC },
-    slowPaths: ['/slow/model.onnx'],
+    slowPaths: [SLOW_PATH],
   })
   const pending = provider.preparation.prepare({ variant: 'slow-int8' })
   await waitForPhase(provider, 'downloading')
@@ -343,7 +347,7 @@ test('dispose stops the provider and refuses further work', async (t) => {
 test('dispose during a slow preparation aborts it and leaves the state cancelled', async (t) => {
   const { provider } = await createFixture(t, {
     specs: { 'slow-int8': SLOW_SPEC },
-    slowPaths: ['/slow/model.onnx'],
+    slowPaths: [SLOW_PATH],
   })
   const pending = provider.preparation.prepare({ variant: 'slow-int8' })
   await waitForPhase(provider, 'downloading')
