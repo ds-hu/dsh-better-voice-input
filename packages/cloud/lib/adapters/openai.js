@@ -5,7 +5,12 @@
  * third-party OpenAI-compatible gateways expose the same endpoint. The default model is
  * `gpt-transcribe`: the older `gpt-4o-*-transcribe` aliases are deprecated upstream
  * (shutdown 2027-02-26), so copying the reference app's default would ship an expiring id.
- * The older chat/completions compatibility mode is out of scope for v0.1.
+ * The older chat/completions compatibility mode is out of scope.
+ *
+ * v0.2: this is also the OpenAI-compatible self-hosted entry. The API key is optional — an
+ * empty/missing key makes `bearerHeaders` return `{}`, so the gateway receives no
+ * `Authorization` header (see docs/CONTRACTS.md "OpenAI-compatible endpoints and optional
+ * credentials"). `scripts/smoke-openai-compat.mjs` proves it end-to-end in CI.
  */
 import { audioFile } from './_audio.js'
 import { baseUrl, bearerHeaders, emptyTranscriptError, httpErrorFromResponse, isOkStatus, postFormRequest } from './_http.js'

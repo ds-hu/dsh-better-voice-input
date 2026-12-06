@@ -137,13 +137,23 @@ export const CLOUD_CATALOG = [
   }),
 
   defineCloudProvider({
+    // This is the OpenAI **and** OpenAI-compatible entry (v0.2): `baseURL` and `model` stay
+    // editable and the key is optional, so a self-hosted gateway that speaks
+    // `POST /v1/audio/transcriptions` (for example X-ASR served locally) needs no account.
     vendor: 'openai',
-    name: { zh: 'OpenAI 语音识别', en: 'OpenAI speech recognition' },
+    name: { zh: 'OpenAI / OpenAI 兼容服务', en: 'OpenAI / OpenAI-compatible' },
     languages: withAuto(MULTILINGUAL),
     docs: 'https://platform.openai.com/docs/api-reference/audio/createTranscription',
     env: ['OPENAI_API_KEY'],
     fields: [
-      { key: 'apiKey', type: 'secret', required: true, env: 'OPENAI_API_KEY', label: API_KEY },
+      // Optional: an empty key keeps the Authorization header off the wire (the gateway
+      // answers 401 if it actually needs one); OpenAI itself still requires OPENAI_API_KEY.
+      {
+        key: 'apiKey',
+        type: 'secret',
+        env: 'OPENAI_API_KEY',
+        label: { zh: 'API Key（自部署服务可留空）', en: 'API key (blank for self-hosted)' },
+      },
       { key: 'baseURL', type: 'url', default: 'https://api.openai.com/v1', label: BASE_URL },
       // `gpt-4o-*-transcribe` is deprecated upstream (shutdown 2027-02-26), so the newer
       // family name is the default instead of copying the reference app.

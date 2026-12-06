@@ -122,8 +122,19 @@ export function baseUrl(value, fallback) {
   return String(value || fallback).replace(/\/+$/, '')
 }
 
-/** @param {string} apiKey */
+/**
+ * Build the `Authorization` header for a bearer-token vendor.
+ *
+ * Optional credentials (contract v0.2): an empty or missing key yields no header at all, so an
+ * OpenAI-compatible self-hosted gateway receives a keyless request instead of `Bearer ` (which
+ * some gateways reject as malformed). Vendors that require a key are still rejected earlier by
+ * `readProviderSettings`, so a missing header here only happens for an optional field.
+ *
+ * @param {unknown} apiKey merged setting value (`undefined` when the field is unset)
+ * @returns {Record<string, string>} headers to merge into the request envelope
+ */
 export function bearerHeaders(apiKey) {
+  if (typeof apiKey !== 'string' || apiKey.trim() === '') return {}
   return { Authorization: `Bearer ${apiKey}` }
 }
 

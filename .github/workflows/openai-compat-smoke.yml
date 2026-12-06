@@ -1,0 +1,43 @@
+name: OpenAI-compatible smoke test
+
+# Manual, real end-to-end acceptance for the keyless OpenAI-compatible path (contract v0.2):
+# download the pinned X-ASR model, serve it through a loopback OpenAI-compatible
+# `POST /v1/audio/transcriptions` endpoint, drive the real `bvi-cloud-openai` adapter with an
+# empty API key and assert the transcript plus the absence of an Authorization header.
+# It downloads a model and runs native inference, so it is never part of the regular CI gate;
+# run it before a release or when touching the OpenAI adapter / the optional-credential path.
+on:
+  workflow_dispatch:
+    inputs:
+      variant:
+        description: X-ASR variant served over the OpenAI-compatible endpoint (empty = the default)
+        type: string
+        required: false
+        default: ''
+
+permissions:
+  contents: read
+
+jobs:
+  smoke:
+    name: Smoke OpenAI-compatible endpoint
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+      - run: npm ci
+      - uses: actions/cache@v4
+        with:
+          path: .smoke-models
+          key: openai-compat-smoke-${{ inputs.variant }}-${{ hashFiles('packages/core/lib/catalog/local.js') }}
+      - name: Serve X-ASR over an OpenAI-compatible endpoint and transcribe through the cloud adapter
+        env:
+          SMOKE_VARIANT: ${{ inputs.variant }}
+        run: |
+          args=(--model-cache .smoke-models)
+          if [ -n "$SMOKE_VARIANT" ]; then args+=(--variant "$SMOKE_VARIANT"); fi
+          node scripts/smoke-openai-compat.mjs "${args[@]}"

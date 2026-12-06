@@ -16,6 +16,7 @@ import { createHmac } from 'node:crypto'
 
 import { CLOUD_CATALOG } from '../packages/core/lib/catalog/cloud.js'
 import { CLOUD_DESCRIPTORS } from '../packages/cloud/lib/catalog.js'
+import { bearerHeaders } from '../packages/cloud/lib/adapters/_http.js'
 
 import * as cohere from '../packages/cloud/lib/adapters/cohere.js'
 import * as dashscope from '../packages/cloud/lib/adapters/dashscope.js'
@@ -198,6 +199,15 @@ test('every single-request adapter builds an absolute POST request with a body',
       assert.ok(headerNames.includes('content-type'), `${descriptor.id} JSON body needs Content-Type`)
     }
   }
+})
+
+test('bearerHeaders omits Authorization for an empty optional key', () => {
+  // Required-key vendors are enforced by readProviderSettings; this helper only has to avoid a
+  // malformed `Bearer ` header for the optional OpenAI-compatible key (contract v0.2).
+  assert.deepEqual(bearerHeaders('sk-test'), { Authorization: 'Bearer sk-test' })
+  assert.deepEqual(bearerHeaders(''), {})
+  assert.deepEqual(bearerHeaders('   '), {})
+  assert.deepEqual(bearerHeaders(undefined), {})
 })
 
 /** Successful response fixtures per vendor (Soniox is exercised through execute()). */
@@ -411,6 +421,28 @@ test('openai: multipart model, response_format, optional prompt and language', (
   // baseURL is user-configurable: compatible third-party gateways must work.
   const proxied = openai.buildRequest({ settings: settingsFor('openai', { baseURL: 'https://example.com/openai/v1/' }), wav: WAV, language: 'auto' })
   assert.equal(proxied.url, 'https://example.com/openai/v1/audio/transcriptions')
+})
+
+test('openai: an empty key sends no Authorization header (self-hosted compatible gateway)', () => {
+  // v0.2: `bvi-cloud-openai` doubles as the OpenAI-compatible self-hosted entry. A keyless
+  // gateway must receive no Authorization header at all (not `Bearer `), while the configured
+  // baseURL/model still drive the request.
+  const keyless = openai.buildRequest({
+    settings: settingsFor('openai', { apiKey: '', baseURL: 'http://127.0.0.1:8000/v1', model: 'x-asr' }),
+    wav: WAV,
+    language: 'auto',
+  })
+  assert.equal(keyless.url, 'http://127.0.0.1:8000/v1/audio/transcriptions')
+  assert.deepEqual(keyless.init.headers, {})
+  assert.equal(keyless.init.body.get('model'), 'x-asr')
+  assert.equal(keyless.init.body.get('response_format'), 'json')
+  assert.equal(keyless.init.body.get('file').size, WAV.byteLength)
+  // An unset key behaves exactly like an empty one.
+  const unset = openai.buildRequest({ settings: settingsFor('openai', { apiKey: undefined }), wav: WAV, language: 'auto' })
+  assert.deepEqual(unset.init.headers, {})
+  // A provided key still produces the bearer header (OpenAI itself).
+  const keyed = openai.buildRequest({ settings: settingsFor('openai', { apiKey: 'sk-live' }), wav: WAV, language: 'auto' })
+  assert.deepEqual(keyed.init.headers, { Authorization: 'Bearer sk-live' })
 })
 
 test('openrouter: JSON with raw base64 input_audio and required format', () => {

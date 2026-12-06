@@ -112,8 +112,9 @@ test('credential fields match the documented environment variables and requiredn
       assert.equal(field.type, 'secret', `${vendor}.${key} must be secret`)
       assert.equal(field.env, envName, `${vendor}.${key} env`)
       assert.ok(record.env.includes(envName), `${vendor} env list must include ${envName}`)
-      // Every credential except the Volc one-of pair is mandatory for that vendor.
-      if (vendor !== 'volc') assert.equal(field.required, true, `${vendor}.${key} must be required`)
+      // Every credential is mandatory except the Volc one-of pair and the OpenAI key, which is
+      // optional so `bvi-cloud-openai` can address a keyless self-hosted gateway (v0.2).
+      if (vendor !== 'volc' && vendor !== 'openai') assert.equal(field.required, true, `${vendor}.${key} must be required`)
     }
   }
   // Volc supports two mutually exclusive console generations, so neither scheme is solely
@@ -127,6 +128,42 @@ test('credential fields match the documented environment variables and requiredn
   assert.equal(cohere.defaultLanguage, 'zh')
   assert.ok(cohere.languages.includes(cohere.defaultLanguage))
   assert.equal(cohere.fields.find((field) => field.key === 'defaultLanguage').default, 'zh')
+})
+
+test('OpenAI doubles as the keyless OpenAI-compatible self-hosted entry', () => {
+  const openai = byVendor.get('openai')
+  assert.deepEqual(openai.name, { zh: 'OpenAI / OpenAI 兼容服务', en: 'OpenAI / OpenAI-compatible' })
+  assert.equal(openai.info.name, openai.name.zh)
+  assert.equal(openai.info.id, 'bvi-cloud-openai')
+  // The key is optional and the label tells self-hosting users it may stay blank.
+  const apiKey = openai.fields.find((field) => field.key === 'apiKey')
+  assert.equal(apiKey.type, 'secret')
+  assert.equal(apiKey.env, 'OPENAI_API_KEY')
+  assert.equal(apiKey.required, undefined)
+  assert.deepEqual(apiKey.label, {
+    zh: 'API Key（自部署服务可留空）',
+    en: 'API key (blank for self-hosted)',
+  })
+  // Endpoint and model stay editable so the record also addresses a compatible gateway.
+  const baseURL = openai.fields.find((field) => field.key === 'baseURL')
+  assert.equal(baseURL.type, 'url')
+  assert.equal(baseURL.default, 'https://api.openai.com/v1')
+  assert.notEqual(baseURL.required, true)
+  const model = openai.fields.find((field) => field.key === 'model')
+  assert.equal(model.type, 'text')
+  assert.notEqual(model.required, true)
+  // Only Volc (one-of legacy pair) and OpenAI expose no required credential; the rest still do.
+  for (const record of CLOUD_CATALOG) {
+    if (record.vendor === 'volc' || record.vendor === 'openai') continue
+    assert.ok(
+      record.fields.some((field) => field.type === 'secret' && field.required === true),
+      `${record.id} must keep a required credential`,
+    )
+  }
+  // The runtime descriptor keeps the same optionality, so the core factory will not reject it.
+  const descriptor = getCloudDescriptor('bvi-cloud-openai')
+  assert.equal(descriptor.fields.find((field) => field.key === 'apiKey').required, undefined)
+  assert.equal(CLOUD_CATALOG.length, 14)
 })
 
 test('languages follow each vendor’s real capabilities, not a universal list', () => {
