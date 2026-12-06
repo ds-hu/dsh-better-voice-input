@@ -4,13 +4,20 @@ import assert from 'node:assert/strict'
 import { existsSync, readFileSync } from 'node:fs'
 import { dirname, join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { load } from 'js-yaml'
+import { DEFAULT_SCHEMA, Type, load } from 'js-yaml'
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '..')
 const readJson = (path) => JSON.parse(readFileSync(join(root, path), 'utf8'))
 
+/**
+ * The loader patch dialect evaluates `!!js` expressions; the manifest test only
+ * needs their source text, so the tag resolves to the scalar it annotates.
+ */
+const JsExpression = new Type('tag:yaml.org,2002:js', { kind: 'scalar', construct: (source) => source })
+const patchSchema = DEFAULT_SCHEMA.extend([JsExpression])
+
 const bundle = readJson('package.json')
-const patch = load(readFileSync(join(root, bundle.dsh.bundle.patch), 'utf8'))
+const patch = load(readFileSync(join(root, bundle.dsh.bundle.patch), 'utf8'), { schema: patchSchema })
 const rows = patch[0].insert
 
 const workspacePackages = ['core', 'service', 'cloud', 'local', 'input']
@@ -30,8 +37,8 @@ test('cordis.patch.yml inserts exactly the four rows, named after workspace pack
   assert.ok(Array.isArray(rows))
   assert.deepEqual(rows.map((row) => row.id), ['bvi-service', 'bvi-cloud', 'bvi-local', 'bvi-input'])
   for (const row of rows) assert.ok(byName.has(row.name), row.name)
-  assert.match(String(rows[0].config.dataRoot), /dshHomePath\('better-voice-input'\)/)
-  assert.match(String(rows[2].config.dataRoot), /dshHomePath\('better-voice-input', 'models'\)/)
+  assert.equal(rows[0].config.dataRoot, "dshHomePath('better-voice-input')")
+  assert.equal(rows[2].config.dataRoot, "dshHomePath('better-voice-input', 'models')")
 })
 
 test('every package pins one version and no package is a second bundle', () => {
