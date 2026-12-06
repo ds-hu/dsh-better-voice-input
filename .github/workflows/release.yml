@@ -67,30 +67,71 @@ jobs:
         env:
           NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
         run: |
+          # A re-run must be safe: npm forbids republishing a version, so skip packages that
+          # the previous attempt already accepted (they are also re-verified at the end).
+          publish_unless_present() {
+            local name version
+            name="$(node -p "require('./package.json').name")"
+            version="$(node -p "require('./package.json').version")"
+            if npm view "$name@$version" version >/dev/null 2>&1; then
+              echo "$name@$version is already published; skipping"
+              return 0
+            fi
+            npm publish --access public --provenance
+          }
           set -euo pipefail
           for pkg in core service cloud local input; do
             echo "::group::publish @ds-hu/dsh-bvi-$pkg@$GITHUB_REF_NAME"
-            (cd "packages/$pkg" && npm publish --access public --provenance)
+            (cd "packages/$pkg" && publish_unless_present)
             echo "::endgroup::"
           done
 
       - name: Publish the bundle package
         env:
           NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
-        run: npm publish --access public --provenance
-
-      - name: Verify the published bundle
         run: |
-          for attempt in 1 2 3 4 5; do
-            if npm view "$(node -p "require('./package.json').name")@$(node -p "require('./package.json').version")" version; then
+          if npm view "$(node -p "require('./package.json').name")@$(node -p "require('./package.json').version")" version >/dev/null 2>&1; then
+            echo "the bundle is already published; skipping"
+          else
+            npm publish --access public --provenance
+          fi
+
+      - name: Verify the published packages
+        run: |
+          # npm answers a first publish with "Your package is being processed and may take a few
+          # minutes to become available"; the registry 404s until that finishes, so poll instead of
+          # trusting a short fixed retry window.
+          set -u
+          root="$(node -p "require('./package.json').version")"
+          names=(
+            "@ds-hu/dsh-bvi-core@$root"
+            "@ds-hu/dsh-bvi-service@$root"
+            "@ds-hu/dsh-bvi-cloud@$root"
+            "@ds-hu/dsh-bvi-local@$root"
+            "@ds-hu/dsh-bvi-input@$root"
+            "@ds-hu/dsh-better-voice-input@$root"
+          )
+          for attempt in $(seq 1 40); do
+            missing=0
+            for spec in "${names[@]}"; do
+              if ! npm view "$spec" version >/dev/null 2>&1; then missing=$((missing + 1)); fi
+            done
+            if [ "$missing" -eq 0 ]; then
+              echo "all six packages are visible in the registry at $root"
               exit 0
             fi
-            sleep 5
+            echo "attempt $attempt: $missing package(s) not visible yet; waiting 15 s"
+            sleep 15
           done
-          echo "::error::the published bundle version is not visible in the registry"
+          echo "::error::the published packages are not visible in the registry after 10 minutes"
           exit 1
 
       - name: Create the GitHub release
         env:
           GH_TOKEN: ${{ github.token }}
-        run: gh release create "$GITHUB_REF_NAME" --generate-notes --title "$GITHUB_REF_NAME" --verify-tag
+        run: |
+          if gh release view "$GITHUB_REF_NAME" >/dev/null 2>&1; then
+            echo "release $GITHUB_REF_NAME already exists; skipping"
+          else
+            gh release create "$GITHUB_REF_NAME" --generate-notes --title "$GITHUB_REF_NAME" --verify-tag
+          fi
