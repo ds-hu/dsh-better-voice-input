@@ -115,6 +115,24 @@ quality gate (Node 22) → publish-file verification → publish all six package
 The GitHub release is
 [v0.2.0](https://github.com/ds-hu/dsh-better-voice-input/releases/tag/v0.2.0).
 
+## Release v0.3.0
+
+The tag `v0.3.0` ran the same pipeline on the tagged tree — quality gate (Node 22), publish-file
+verification, `npm publish --provenance` for all six packages, a registry poll until every
+package resolved, then the GitHub release:
+
+| Check | Run | Result |
+| --- | --- | --- |
+| Release pipeline | [47636712528](https://github.com/ds-hu/dsh-better-voice-input/actions/runs/47636712528) | success: all six packages became visible at `0.3.0`; GitHub release created |
+| Registry provenance | `npm view <name>@0.3.0` for the six names | version `0.3.0` with `dist.attestations.provenance` = `https://slsa.dev/provenance/v1` |
+
+The GitHub release is
+[v0.3.0](https://github.com/ds-hu/dsh-better-voice-input/releases/tag/v0.3.0). A running profile
+upgrades with
+`plugin_manager` → `remove_bundle @ds-hu/dsh-better-voice-input` → `install_bundle
+@ds-hu/dsh-better-voice-input@0.3.0`; the plugin's data under `$DSH_HOME/better-voice-input/`
+(config and downloaded local models) is independent of the package install.
+
 ## What is not verified end-to-end
 
 - **Cloud vendors** are implemented against their public HTTP APIs but were not called with real
