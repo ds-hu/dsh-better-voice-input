@@ -1,0 +1,489 @@
+/**
+ * The official `ctx.speechToText` provider of one local model family.
+ *
+ * The provider owns everything the official seam expects for a downloadable local model:
+ *
+ * - `info` (id, display name, host-local location, languages, setup estimate, download origins),
+ * - `preparation` — an official-word-list state machine (`unprepared`, `checking`, `downloading`,
+ *   `loading`, `waking`, `ready`, `standby`, `cancelled`, `failed`) with snapshot/subscribe/
+ *   prepare/cancel; preparation is idempotent per variant and one task runs at a time,
+ * - `transcribe` — canonical WAV validation through the core helpers, a prepared/standby check,
+ *   then one worker round-trip returning `{ text, audioSeconds, inferenceSeconds }`.
+ *
+ * The selected variant comes from the official `prepare(options)` call (`options.variant`, an
+ * extension of the official type used by our service) with a fallback to the bundle's
+ * `config.json` (`local[providerId].variant`), so a non-default variant also works when the
+ * provider is driven directly (smoke tests, scripts).
+ *
+ * All model files live under `<dataRoot>/<family>/<variant>/`; the shared Silero VAD model lives
+ * under `<dataRoot>/_shared/`. The data root is the row's `config.dataRoot` (an absolute model
+ * directory), never a guessed home directory.
+ *
+ * @module @ds-hu/dsh-bvi-local/provider
+ */
+import { join } from 'node:path'
+import { MAX_WAV_BYTES, validateWav } from '@ds-hu/dsh-bvi-core'
+import { SHARED_ASSETS } from '@ds-hu/dsh-bvi-core/catalog/local.js'
+import { downloadSourcesForVariant, ensureVariantInstalled } from './provision/install.js'
+import { WorkerRuntime } from './worker/runtime.js'
+
+/** Official preparation phases that describe work in progress. */
+const IN_FLIGHT_PHASES = new Set(['checking', 'downloading', 'loading', 'waking', 'cancelling'])
+
+/**
+ * @param {unknown} error - thrown value.
+ * @returns {string} readable message.
+ */
+function messageOf(error) {
+  return error instanceof Error ? error.message : String(error)
+}
+
+/**
+ * @param {unknown} value - candidate byte count.
+ * @returns {number|undefined} a rounded non-negative byte count.
+ */
+function bytesOf(value) {
+  return typeof value === 'number' && Number.isFinite(value) && value >= 0 ? Math.round(value) : undefined
+}
+
+/**
+ * @param {{ runtime: { segmentation: string } }} model - catalog record.
+ * @returns {boolean} whether preparing this family must also install the shared VAD model.
+ */
+function needsVad(model) {
+  return model.runtime.segmentation === 'vad' || model.runtime.segmentation === 'vad-long'
+}
+
+/**
+ * One local-model provider: official metadata, preparation state machine and worker-backed
+ * transcription.
+ */
+export class LocalProvider {
+  /** @type {{ phase: string, [key: string]: any }} */
+  #state = { phase: 'unprepared' }
+  /** @type {Set<Function>} */
+  #listeners = new Set()
+  /** @type {{ variant: Record<string, any>, variantDir: string, vadPath: string|undefined }|null} */
+  #active = null
+  /** @type {{ explicit: boolean, variantId: string|undefined, downloadSource: string|undefined, controller: AbortController, promise: Promise<void> }|null} */
+  #preparing = null
+  /** @type {Promise<void>|null} */
+  #wakePromise = null
+  /** @type {boolean} */
+  #disposed = false
+
+  /**
+   * @param {{
+   *   model: Record<string, any>,
+   *   dataRoot: string,
+   *   readSelectedVariant?: (providerId: string) => Promise<string|undefined>,
+   *   fetchImpl?: typeof fetch,
+   *   downloadTimeoutMs?: number,
+   *   workerOptions?: Record<string, any>,
+   *   logger?: (message: string) => void,
+   * }} options - catalog record, model root and transport overrides.
+   */
+  constructor(options) {
+    this.#options = {
+      model: options.model,
+      dataRoot: options.dataRoot,
+      readSelectedVariant: options.readSelectedVariant ?? (async () => undefined),
+      fetchImpl: options.fetchImpl,
+      downloadTimeoutMs: options.downloadTimeoutMs,
+      workerOptions: options.workerOptions ?? {},
+      logger: options.logger ?? (() => undefined),
+    }
+    this.#runtime = new WorkerRuntime({
+      family: this.#options.model.family,
+      logger: this.#options.logger,
+      ...this.#options.workerOptions,
+    })
+    this.#runtimeUnsubscribe = this.#runtime.subscribe(() => this.#onRuntimeChange())
+    this.info = {
+      id: this.#options.model.id,
+      name: this.#options.model.name.zh,
+      location: 'host-local',
+      languages: this.#options.model.languages,
+      setupEstimate: this.#options.model.setupEstimate,
+      downloadSources: this.#options.model.downloadSources,
+    }
+  }
+
+  /** @type {{ model: Record<string, any>, dataRoot: string, readSelectedVariant: (providerId: string) => Promise<string|undefined>, fetchImpl?: typeof fetch, downloadTimeoutMs?: number, workerOptions: Record<string, any>, logger: (message: string) => void }} */
+  #options
+  /** @type {WorkerRuntime} */
+  #runtime
+  /** @type {() => void} */
+  #runtimeUnsubscribe
+
+  /** @type {{ id: string, name: string, location: 'host-local', languages: string[], setupEstimate?: Record<string, number>, downloadSources: string[] }} */
+  info
+
+  /**
+   * Latest official preparation state (a detached copy).
+   * @returns {{ phase: string, [key: string]: any }} preparation snapshot.
+   */
+  snapshot() {
+    return { ...this.#state }
+  }
+
+  /**
+   * Observe preparation-state changes.
+   * @param {() => void} listener - invalidation callback.
+   * @returns {() => void} unsubscribe function.
+   */
+  subscribe(listener) {
+    this.#listeners.add(listener)
+    return () => { this.#listeners.delete(listener) }
+  }
+
+  /**
+   * @param {{ phase: string, [key: string]: any }} state - next official state.
+   * @returns {void}
+   */
+  #publish(state) {
+    this.#state = state
+    for (const listener of this.#listeners) listener()
+  }
+
+  /**
+   * React to worker lifecycle changes that happen outside a preparation task (idle reclaim and
+   * crashes), keeping the official preparation state honest.
+   * @returns {void}
+   */
+  #onRuntimeChange() {
+    if (this.#preparing !== null || this.#wakePromise !== null) return
+    const runtime = this.#runtime.snapshot()
+    if (runtime.state === 'failed') {
+      this.#publish({
+        phase: 'failed',
+        message: runtime.message ?? 'The local speech worker stopped unexpectedly',
+        variant: this.#active?.variant.id,
+      })
+    } else if (runtime.state === 'idle' && this.#state.phase === 'ready') {
+      this.#publish({ phase: 'standby', variant: this.#active?.variant.id })
+    }
+  }
+
+  /**
+   * Resolve the variant a preparation task should install.
+   * @param {{ explicit: boolean, variantId: string|undefined }} task - preparation task.
+   * @returns {Promise<Record<string, any>>} catalog variant.
+   * @throws {Error} when the explicitly requested variant does not exist.
+   */
+  async #resolveVariant(task) {
+    const model = this.#options.model
+    if (task.explicit) {
+      const variant = model.variants.find((entry) => entry.id === task.variantId)
+      if (variant === undefined) throw new Error(`Unknown local model variant: ${model.id}/${String(task.variantId)}`)
+      return variant
+    }
+    let selected
+    try {
+      selected = await this.#options.readSelectedVariant(model.id)
+    } catch (error) {
+      this.#options.logger(`bvi-local: unable to read the selected variant of ${model.id}: ${messageOf(error)}`)
+    }
+    const found = model.variants.find((entry) => entry.id === selected)
+    return found ?? model.variants.find((entry) => entry.id === model.defaultVariant) ?? model.variants[0]
+  }
+
+  /**
+   * Reject a download origin the selected variant cannot be fetched from.
+   * @param {Record<string, any>} variant - catalog variant.
+   * @param {string|undefined} source - origin chosen by the user.
+   * @returns {void}
+   * @throws {Error} when the source is unknown or cannot serve this variant.
+   */
+  #assertDownloadSource(variant, source) {
+    if (source === undefined) return
+    if (!this.#options.model.downloadSources.includes(source)) {
+      throw new Error(`Unknown download source for ${this.#options.model.id}: ${source}`)
+    }
+    if (!downloadSourcesForVariant(this.#options.model, variant).includes(source)) {
+      throw new Error(`Variant ${variant.id} of ${this.#options.model.id} is not available from ${source}`)
+    }
+  }
+
+  /**
+   * Map an installation progress event onto the official preparation state.
+   * @param {Record<string, any>} progress - installation event.
+   * @returns {void}
+   */
+  #publishInstallProgress(progress) {
+    const variant = this.#preparing?.variantId
+    switch (progress.phase) {
+      case 'checking':
+        this.#publish({ phase: 'checking', step: progress.step ?? 'check', variant })
+        return
+      case 'downloading':
+        this.#publish({
+          phase: 'downloading',
+          step: progress.step,
+          resource: typeof progress.resource === 'string' ? progress.resource : this.#options.model.name.zh,
+          completedBytes: bytesOf(progress.completedBytes) ?? 0,
+          totalBytes: bytesOf(progress.totalBytes),
+          variant,
+        })
+        return
+      case 'extracting':
+        this.#publish({
+          phase: 'loading',
+          step: 'model',
+          resource: typeof progress.resource === 'string' ? progress.resource : this.#options.model.name.zh,
+          completedBytes: bytesOf(progress.completedBytes) ?? 0,
+          totalBytes: bytesOf(progress.totalBytes),
+          startedAt: Date.now(),
+          variant,
+        })
+        return
+      case 'verifying':
+        this.#publish({ phase: 'checking', step: 'verify', variant })
+        return
+      default:
+        return
+    }
+  }
+
+  /**
+   * Install the variant and start its worker, publishing official phases as it goes.
+   * @param {{ explicit: boolean, variantId: string|undefined, downloadSource: string|undefined, controller: AbortController }} task - preparation task.
+   * @returns {Promise<void>} resolves when the state is terminal (`ready`, `failed` or `cancelled`).
+   */
+  async #runPreparation(task) {
+    const model = this.#options.model
+    let variant
+    let cancelled = false
+    try {
+      variant = await this.#resolveVariant(task)
+      task.variantId = variant.id
+      if (task.controller.signal.aborted) throw task.controller.signal.reason
+      this.#assertDownloadSource(variant, task.downloadSource)
+      this.#publish({ phase: 'checking', step: 'check', variant: variant.id })
+      if (this.#runtime.snapshot().state === 'ready' && this.#active !== null && this.#active.variant.id !== variant.id) {
+        await this.#runtime.stop('variant-switch')
+      }
+      const vadAsset = needsVad(model) ? SHARED_ASSETS.vad : undefined
+      const install = await ensureVariantInstalled({
+        root: this.#options.dataRoot,
+        model,
+        variant,
+        vadAsset,
+        downloadSource: task.downloadSource,
+        signal: task.controller.signal,
+        onProgress: (progress) => this.#publishInstallProgress(progress),
+        fetchImpl: this.#options.fetchImpl,
+        downloadTimeoutMs: this.#options.downloadTimeoutMs,
+      })
+      if (task.controller.signal.aborted) throw task.controller.signal.reason
+      this.#publish({ phase: 'loading', step: 'load', startedAt: Date.now(), variant: variant.id })
+      await this.#runtime.ensureStarted({
+        variantId: variant.id,
+        variantDir: install.variantDir,
+        threads: model.runtime.threads,
+        vadPath: install.vadPath,
+        maxAudioBytes: MAX_WAV_BYTES,
+      }, task.controller.signal)
+      if (task.controller.signal.aborted) throw task.controller.signal.reason
+      this.#active = { variant, variantDir: install.variantDir, vadPath: install.vadPath }
+      this.#publish({ phase: 'ready', variant: variant.id })
+    } catch (error) {
+      cancelled = task.controller.signal.aborted
+      if (!cancelled) this.#options.logger(`bvi-local: preparing ${model.id} failed: ${messageOf(error)}`)
+      try {
+        await this.#runtime.stop('prepare-failed')
+      } catch {
+        // The worker is already gone; the preparation error is the useful one.
+      }
+      if (cancelled) this.#publish({ phase: 'cancelled', variant: task.variantId })
+      else this.#publish({ phase: 'failed', message: messageOf(error), variant: task.variantId })
+    }
+  }
+
+  /**
+   * Start (or join) preparation of one variant.
+   *
+   * Idempotent when the requested variant is already prepared or being prepared. A second call
+   * that asks for a *different* variant while one is in flight is rejected instead of silently
+   * joining the wrong work.
+   * @param {{ variant?: string, downloadSource?: string, signal?: AbortSignal }} [options] - official options
+   *   plus our `variant` extension.
+   * @returns {Promise<void>} resolves when the preparation task reaches a terminal phase; it never
+   *   rejects (failures are published as the official `failed` state).
+   * @throws {Error} when the provider was disposed, the requested variant is unknown, or another
+   *   variant is already being prepared.
+   */
+  prepare(options = {}) {
+    if (this.#disposed) throw new Error(`bvi-local: provider ${this.#options.model.id} is disposed`)
+    const requested = typeof options.variant === 'string' && options.variant !== '' ? options.variant : undefined
+    if (requested !== undefined && !this.#options.model.variants.some((entry) => entry.id === requested)) {
+      throw new Error(`Unknown local model variant: ${this.#options.model.id}/${requested}`)
+    }
+    const current = this.#preparing
+    if (current !== null) {
+      if (requested !== undefined && current.variantId !== undefined && current.variantId !== requested) {
+        throw new Error(`${this.#options.model.id}: ${current.variantId} is already being prepared; cancel it first`)
+      }
+      return current.promise
+    }
+    if (this.#state.phase === 'ready' || this.#state.phase === 'standby') {
+      if (requested === undefined || requested === this.#active?.variant.id) return Promise.resolve()
+    }
+    const controller = new AbortController()
+    /** @type {typeof current} */
+    const task = {
+      explicit: requested !== undefined,
+      variantId: requested,
+      downloadSource: typeof options.downloadSource === 'string' && options.downloadSource !== '' ? options.downloadSource : undefined,
+      controller,
+      promise: Promise.resolve(),
+    }
+    if (options.signal !== undefined) {
+      if (options.signal.aborted) {
+        controller.abort(options.signal.reason)
+      } else {
+        options.signal.addEventListener('abort', () => { controller.abort(options.signal?.reason) }, { once: true })
+      }
+    }
+    this.#preparing = task
+    task.promise = this.#runPreparation(task).finally(() => {
+      if (this.#preparing === task) this.#preparing = null
+    })
+    return task.promise
+  }
+
+  /**
+   * Cancel the active preparation task and wait until its resources settle.
+   * @returns {Promise<void>} resolves when the state is `cancelled` (or after the final failure).
+   */
+  async cancel() {
+    const task = this.#preparing
+    if (task === null) return
+    if (IN_FLIGHT_PHASES.has(this.#state.phase)) this.#publish({ ...this.#state, phase: 'cancelling' })
+    task.controller.abort(new Error('Local model preparation was cancelled'))
+    try {
+      await task.promise
+    } catch {
+      // Preparation resolves instead of rejecting; this guard keeps cancel() total.
+    }
+  }
+
+  /**
+   * Wake a worker that was reclaimed after the idle timeout.
+   * @param {{ variant: Record<string, any>, variantDir: string, vadPath: string|undefined }} active - installed layout.
+   * @returns {Promise<void>} resolves when the worker is ready again.
+   */
+  async #wake(active) {
+    if (this.#wakePromise !== null) return await this.#wakePromise
+    const model = this.#options.model
+    this.#publish({ phase: 'waking', startedAt: Date.now(), variant: active.variant.id })
+    const promise = (async () => {
+      try {
+        await this.#runtime.ensureStarted({
+          variantId: active.variant.id,
+          variantDir: active.variantDir,
+          threads: model.runtime.threads,
+          vadPath: active.vadPath,
+          maxAudioBytes: MAX_WAV_BYTES,
+        })
+        this.#publish({ phase: 'ready', variant: active.variant.id })
+      } catch (error) {
+        this.#publish({ phase: 'failed', message: messageOf(error), variant: active.variant.id })
+        throw error
+      } finally {
+        this.#wakePromise = null
+      }
+    })()
+    this.#wakePromise = promise
+    return await promise
+  }
+
+  /**
+   * Recognize one recording through the prepared worker.
+   * @param {{ audio: Uint8Array, language?: string }} input - official speech input.
+   * @param {AbortSignal} [signal] - caller cancellation.
+   * @returns {Promise<{ text: string, audioSeconds: number, inferenceSeconds: number }>} transcript.
+   * @throws {import('@ds-hu/dsh-bvi-core').WavError} when the audio is not canonical intake.
+   * @throws {Error} when no model is prepared or the worker cannot run.
+   */
+  async transcribe(input, signal) {
+    const model = this.#options.model
+    // Validating here keeps every malformed payload out of the worker process.
+    validateWav(input?.audio)
+    if (this.#disposed) throw new Error(`bvi-local: provider ${model.id} is disposed`)
+    if (this.#preparing !== null) throw new Error(`${model.name.zh} is still being prepared; wait until it is ready`)
+    const active = this.#active
+    if (active === null) throw new Error(`${model.name.zh} is not prepared; download the model first`)
+    const runtime = this.#runtime.snapshot()
+    if (this.#state.phase !== 'ready' && this.#state.phase !== 'standby') {
+      throw new Error(this.#state.phase === 'failed'
+        ? `${model.name.zh} is unavailable: ${typeof this.#state.message === 'string' ? this.#state.message : 'the local speech worker stopped'}`
+        : `${model.name.zh} is not prepared; download the model first`)
+    }
+    if (runtime.state !== 'ready') await this.#wake(active)
+    if (signal !== undefined) signal.throwIfAborted()
+    const language = typeof input?.language === 'string' && input.language !== '' ? input.language : 'auto'
+    const result = await this.#runtime.transcribe({ audio: /** @type {Uint8Array} */ (input?.audio), language, signal })
+    return {
+      text: result.text,
+      audioSeconds: result.audioSeconds,
+      inferenceSeconds: result.inferenceSeconds,
+    }
+  }
+
+  /**
+   * Stop the worker and refuse future calls. Idempotent; called from the registration disposer.
+   * @returns {Promise<void>} resolves after every resource settled.
+   */
+  async dispose() {
+    if (this.#disposed) return
+    this.#disposed = true
+    const task = this.#preparing
+    if (task !== null) {
+      task.controller.abort(new Error('Local speech provider unloaded'))
+      try {
+        await task.promise
+      } catch {
+        // Preparation resolves instead of rejecting.
+      }
+    }
+    if (this.#wakePromise !== null) {
+      try {
+        await this.#wakePromise
+      } catch {
+        // The worker is being torn down anyway.
+      }
+    }
+    await this.#runtime.dispose()
+    this.#runtimeUnsubscribe()
+    this.#listeners.clear()
+  }
+}
+
+/**
+ * Build one local provider from a catalog record.
+ * @param {{
+ *   model: Record<string, any>,
+ *   dataRoot: string,
+ *   readSelectedVariant?: (providerId: string) => Promise<string|undefined>,
+ *   fetchImpl?: typeof fetch,
+ *   downloadTimeoutMs?: number,
+ *   workerOptions?: Record<string, any>,
+ *   logger?: (message: string) => void,
+ * }} options - catalog record, model root and transport overrides.
+ * @returns {LocalProvider} provider implementing the official seam.
+ */
+export function createLocalProvider(options) {
+  return new LocalProvider(options)
+}
+
+/**
+ * Directory of one variant inside the model root (exported for scripts and diagnostics).
+ * @param {string} dataRoot - model root.
+ * @param {{ family: string }} model - catalog record.
+ * @param {{ id: string }} variant - catalog variant.
+ * @returns {string} absolute variant directory.
+ */
+export function providerVariantDirectory(dataRoot, model, variant) {
+  return join(dataRoot, model.family, variant.id)
+}
