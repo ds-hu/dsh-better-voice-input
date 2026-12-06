@@ -14,7 +14,9 @@
  *
  * The script drives the plugin through its public seam: it applies the real `packages/local`
  * row to a minimal fake ctx, lets the registered provider download/prepare itself, then calls
- * `transcribe` with a canonical 16 kHz mono PCM16 WAV.
+ * `transcribe` with a canonical 16 kHz mono PCM16 WAV. When the provider also exposes the
+ * v0.2 `bviStreaming` extension (local X-ASR), the same recording is pushed chunk by chunk
+ * through a live session so the incremental decode path is exercised for real too.
  */
 import { mkdir, readFile } from 'node:fs/promises'
 import { createWriteStream } from 'node:fs'
@@ -189,6 +191,61 @@ async function waitForReady(preparation, timeoutMs) {
   throw new Error(`preparation did not become ready within ${timeoutMs} ms (last phase: ${lastPhase})`)
 }
 
+/**
+ * Split canonical 16 kHz mono PCM16 WAV bytes into the PCM payload.
+ * @param {Uint8Array} wav - canonical WAV.
+ * @returns {Uint8Array} PCM16LE samples (no header).
+ */
+function wavPayload(wav) {
+  const view = new DataView(wav.buffer, wav.byteOffset, wav.byteLength)
+  let offset = 12
+  while (offset + 8 <= wav.byteLength) {
+    const id = String.fromCharCode(...wav.subarray(offset, offset + 4))
+    const size = view.getUint32(offset + 4, true)
+    if (id === 'data') return wav.subarray(offset + 8, Math.min(offset + 8 + size, wav.byteLength))
+    offset += 8 + size + (size % 2)
+  }
+  throw new Error('sample WAV has no data chunk')
+}
+
+/**
+ * Exercise the provider's live streaming extension with the same recording: a short cancelled
+ * session first (cancel must leave the worker reusable), then a full session pushed in 200 ms
+ * chunks. Verifies cumulative partial text and the final transcript.
+ * @param {{ bviStreaming?: { start: (options: { language?: string }) => Promise<any> } }} provider - registered provider.
+ * @param {Uint8Array} wav - canonical WAV.
+ * @param {string} expected - batch transcript for comparison.
+ * @returns {Promise<{ partials: number, text: string }>} observed streaming result.
+ */
+async function streamRecording(provider, wav, expected) {
+  const pcm = wavPayload(wav)
+  const chunkBytes = 6400 // 200 ms of 16 kHz mono PCM16
+
+  const cancelled = await provider.bviStreaming.start({ language: 'auto' })
+  await cancelled.push(pcm.subarray(0, Math.min(chunkBytes, pcm.byteLength)))
+  await cancelled.cancel()
+
+  const session = await provider.bviStreaming.start({ language: 'auto' })
+  let partial = ''
+  let partials = 0
+  for (let offset = 0; offset < pcm.byteLength; offset += chunkBytes) {
+    const result = await session.push(pcm.subarray(offset, Math.min(offset + chunkBytes, pcm.byteLength)))
+    if (typeof result?.partial === 'string' && result.partial !== partial) {
+      partial = result.partial
+      partials += 1
+    }
+  }
+  const finished = await session.finish()
+  if (typeof finished?.text !== 'string' || finished.text.trim() === '') {
+    throw new Error('streaming finish returned empty text')
+  }
+  if (partials === 0) throw new Error('streaming session never produced a partial transcript')
+  if (expected.trim() !== '' && !finished.text.includes(expected.trim().slice(0, 2))) {
+    throw new Error(`streaming final text "${finished.text}" does not look like the batch text "${expected}"`)
+  }
+  return { partials, text: finished.text.trim() }
+}
+
 async function main() {
   const flags = parseArgs(process.argv.slice(2))
   const cacheDir = path.resolve(flags['model-cache'] ?? '.smoke-models')
@@ -232,6 +289,10 @@ async function main() {
         const expected = flags['expect-text'] === 'true' || EXPECT_TEXT_FAMILIES.has(family)
         if (expected && result.text.trim() === '') throw new Error('transcription produced empty text')
         log(`ok ${family}/${variant}: "${result.text}" (${result.audioSeconds}s audio, ${result.inferenceSeconds}s inference)`)
+        if (flags['no-streaming'] !== 'true' && typeof provider.bviStreaming?.start === 'function') {
+          const streamed = await streamRecording(provider, wav, result.text)
+          log(`streaming ok ${family}/${variant}: "${streamed.text}" (${streamed.partials} partial updates)`)
+        }
       } catch (failure) {
         const message = failure instanceof Error ? failure.message : String(failure)
         log(`FAIL ${family}/${variant}: ${message}`)
