@@ -3,7 +3,7 @@ import { defineConfig } from 'eslint/config';
 import globals from 'globals';
 
 /**
- * Lint every authored source. The browser entries (`packages/*/lib/client.js`) are
+ * Lint every authored source. The browser entries in `packages/<feature>/lib/client.js` are
  * hand-authored lazy-CJS modules: they run inside the Web shell's module loader,
  * not under Node, so they get browser globals and their own wrapper declares
  * `module`/`exports`/`require` locally.
