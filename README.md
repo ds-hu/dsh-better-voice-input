@@ -94,6 +94,7 @@ dsh plugin --profile <profile> add @ds-hu/dsh-better-voice-input
 
 - [架构说明](docs/ARCHITECTURE.md)（技术路线、组件边界、HTTP 接口）
 - [模块契约](docs/CONTRACTS.md)
+- [验证记录](docs/VERIFICATION.md)：CI 门禁、11 个本地变体的真实下载+推理运行记录
 - [NOTICE](NOTICE)：第三方归属与模型许可证
 
 ## 许可证

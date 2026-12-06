@@ -257,8 +257,9 @@ reference; text is centered around 38 % of the viewport height, waveform band ar
   these run, on Node 20 and 22.
 - `.github/workflows/release.yml` publishes core -> service/cloud/local/input -> bundle on a `v*`
   tag, then creates the GitHub release.
-- Optional `workflow_dispatch` smoke workflow (`local-models-smoke.yml`) downloads the smallest
-  pinned model and runs one transcription; it never runs on PRs.
+- Optional `workflow_dispatch` smoke workflow (`local-models-smoke.yml`) downloads a pinned model
+  (or every family, one dispatch at a time) and runs one real transcription; it never runs on PRs.
+  Evidence for every catalog variant is recorded in `docs/VERIFICATION.md`.
 
 ## 7. Non-goals for v0.1
 

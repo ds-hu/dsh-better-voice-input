@@ -105,6 +105,7 @@ sherpa-onnx repositories and are verified against pinned digests.
 
 - [Architecture](docs/ARCHITECTURE.md) — technical design, component boundaries, HTTP API
 - [Module contracts](docs/CONTRACTS.md)
+- [Verification record](docs/VERIFICATION.md) — CI gates and the real download + inference runs for all 11 local variants
 - [NOTICE](NOTICE) — third-party attribution and model licenses
 
 ## License
