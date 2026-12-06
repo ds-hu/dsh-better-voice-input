@@ -201,10 +201,11 @@ options object through unchanged) so a custom data root cannot desynchronize the
 the settings page.
 
 **Existing model directory (v0.4).** `config.local[id].modelDir` may hold an absolute directory
-path. It is written and cleared only by `POST /prepare` (`modelDir: string|null`) and ignored for
-non-local providers. The service forwards it as `prepare(id, { variant?, modelDir: string|null,
-downloadSource? })`; the local provider treats `null` as "managed download under the plugin data
-root" and a string as "verify in place and use it":
+path. `POST /prepare` writes or clears it (`modelDir: string|null`), and a change of the effective
+variant drops it; it is rejected for non-local providers. The service forwards it as
+`prepare(id, { variant?, modelDir: string|null, downloadSource? })`; the local provider treats
+`null` as "managed download under the plugin data root" and a string as "verify in place and use
+it":
 - every file listed for the variant must exist at the same relative path, match the pinned byte
   count and SHA-256; the directory itself must exist and be a directory;
 - failures never fall back to a download silently — the provider publishes `failed` with the file
@@ -286,7 +287,7 @@ Success is HTTP 2xx with `{ ok: true, ... }`; failure is a non-2xx with
                 "streaming": false }],
   "local":   [{ "id": "bvi-local-sensevoice", "name": { "zh": "…", "en": "…" },
                 "languages": [], "variants": [], "defaultVariant": "…", "variant": "…",
-                "modelDir": "/absolute/model/directory",           // present only when saved
+                "modelDir": "/absolute/model/directory",
                 "downloadSources": [], "streaming": false,
                 "install": { "phase": "unprepared" } }],
   "preferences": { "releaseAction": "insert", "holdDelayMs": 280, "cancelDistancePx": 72,
@@ -296,6 +297,8 @@ Success is HTTP 2xx with `{ ok: true, ... }`; failure is a non-2xx with
   "limits": { "maxAudioBytes": 4194304, "maxDurationSeconds": 120 }
 }
 ```
+
+Local items carry `modelDir` only when a directory is saved; the field is omitted otherwise.
 
 `providers[].preparation` is normalized for the browser: in-flight official phases
 (`downloading`, `checking`, `loading`, `cancelling`) become `preparing` with an integer
