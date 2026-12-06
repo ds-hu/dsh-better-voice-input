@@ -33,6 +33,7 @@ const REQUIREMENTS = new Map([
     'docs/DETAIL.zh.md',
     'docs/ARCHITECTURE.md',
     'docs/CONTRACTS.md',
+    'docs/VERIFICATION.md',
   ]],
   ['packages/core', ['lib/index.js', 'lib/catalog/cloud.js', 'lib/catalog/local.js']],
   ['packages/service', ['lib/index.js', 'lib/client.js', 'icon.svg', 'locale/zh.json', 'locale/en.json']],
