@@ -170,8 +170,10 @@ function createSpeech(options = {}) {
  */
 function createStreamingProvider(options = {}) {
   const calls = { start: [], push: [], finish: [], cancel: [] }
+  const id = options.id ?? 'bvi-local-x-asr'
   const provider = {
-    id: options.id ?? 'bvi-local-x-asr',
+    id,
+    info: { id, name: 'X-ASR streaming', location: 'host-local', languages: ['auto', 'zh', 'en'] },
     name: 'X-ASR streaming',
     location: 'host-local',
     languages: ['auto', 'zh', 'en'],
