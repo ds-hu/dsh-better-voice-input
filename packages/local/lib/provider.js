@@ -107,6 +107,12 @@ export class LocalProvider {
       setupEstimate: this.#options.model.setupEstimate,
       downloadSources: this.#options.model.downloadSources,
     }
+    this.preparation = {
+      snapshot: () => this.snapshot(),
+      subscribe: (listener) => this.subscribe(listener),
+      prepare: (options) => this.prepare(options),
+      cancel: () => this.cancel(),
+    }
   }
 
   /** @type {{ model: Record<string, any>, dataRoot: string, readSelectedVariant: (providerId: string) => Promise<string|undefined>, fetchImpl?: typeof fetch, downloadTimeoutMs?: number, workerOptions: Record<string, any>, logger: (message: string) => void }} */
@@ -118,6 +124,9 @@ export class LocalProvider {
 
   /** @type {{ id: string, name: string, location: 'host-local', languages: string[], setupEstimate?: Record<string, number>, downloadSources: string[] }} */
   info
+
+  /** @type {{ snapshot: () => { phase: string, [key: string]: any }, subscribe: (listener: () => void) => () => void, prepare: (options?: { variant?: string, downloadSource?: string, signal?: AbortSignal }) => Promise<void>, cancel: () => Promise<void> }} */
+  preparation
 
   /**
    * Latest official preparation state (a detached copy).
@@ -253,7 +262,6 @@ export class LocalProvider {
   async #runPreparation(task) {
     const model = this.#options.model
     let variant
-    let cancelled = false
     try {
       variant = await this.#resolveVariant(task)
       task.variantId = variant.id
@@ -288,7 +296,7 @@ export class LocalProvider {
       this.#active = { variant, variantDir: install.variantDir, vadPath: install.vadPath }
       this.#publish({ phase: 'ready', variant: variant.id })
     } catch (error) {
-      cancelled = task.controller.signal.aborted
+      const cancelled = task.controller.signal.aborted
       if (!cancelled) this.#options.logger(`bvi-local: preparing ${model.id} failed: ${messageOf(error)}`)
       try {
         await this.#runtime.stop('prepare-failed')

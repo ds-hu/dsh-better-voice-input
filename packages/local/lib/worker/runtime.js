@@ -107,6 +107,8 @@ export class WorkerRuntime {
   #idleTimer
   /** @type {boolean} */
   #disposed = false
+  /** @type {AbortController} */
+  #lifetime = new AbortController()
   /** @type {boolean} */
   #stopping = false
 
@@ -343,10 +345,21 @@ export class WorkerRuntime {
     } catch (error) {
       kill()
       this.#worker = null
-      if (signal !== undefined && signal.aborted) throw abortReasonOf(signal)
-      if (timedOut) throw new WorkerError('timeout', `Local speech worker did not become ready within ${this.#options.handshakeTimeoutMs} ms${stderrTail.trim() === '' ? '' : `: ${stderrTail.trim()}`}`)
-      if (error instanceof WorkerError) throw error
-      throw new WorkerError('crash', `Unable to start the local speech worker: ${messageOf(error)}`, { cause: error })
+      if (signal !== undefined && signal.aborted) {
+        if (!this.#disposed) this.#setState('idle')
+        throw abortReasonOf(signal)
+      }
+      if (this.#lifetime.signal.aborted) {
+        if (!this.#disposed) this.#setState('idle')
+        throw abortReasonOf(this.#lifetime.signal)
+      }
+      const failure = timedOut
+        ? new WorkerError('timeout', `Local speech worker did not become ready within ${this.#options.handshakeTimeoutMs} ms${stderrTail.trim() === '' ? '' : `: ${stderrTail.trim()}`}`)
+        : error instanceof WorkerError
+          ? error
+          : new WorkerError('crash', `Unable to start the local speech worker: ${messageOf(error)}`, { cause: error })
+      if (!this.#disposed) this.#setState('failed', failure.message)
+      throw failure
     } finally {
       clearTimeout(timer)
     }
@@ -361,6 +374,10 @@ export class WorkerRuntime {
   async ensureStarted(request, signal) {
     if (this.#disposed) throw new WorkerError('disposed', 'The local speech worker runtime is disposed')
     throwIfAborted(signal)
+    if (this.#lifetime.signal.aborted) throw abortReasonOf(this.#lifetime.signal)
+    const allowed = signal === undefined
+      ? this.#lifetime.signal
+      : AbortSignal.any([signal, this.#lifetime.signal])
     if (this.#starting !== null) {
       await raceWithAbort(this.#starting, signal)
       if (this.#state === 'ready' && this.#worker?.variantId === request.variantId) return
@@ -375,7 +392,7 @@ export class WorkerRuntime {
     }
     this.#clearIdle()
     this.#setState('starting')
-    const starting = this.#start(request, signal)
+    const starting = this.#start(request, allowed)
     this.#starting = starting
     try {
       await starting
@@ -432,12 +449,7 @@ export class WorkerRuntime {
         throw new WorkerError('crash', `Local speech worker request failed: ${messageOf(error)}`, { cause: error })
       }
       /** @type {Record<string, any>} */
-      let payload = {}
-      try {
-        payload = /** @type {Record<string, any>} */ (await response.json())
-      } catch {
-        payload = {}
-      }
+      const payload = await response.json().catch(() => ({}))
       if (response.status === 200) {
         if (typeof payload.text !== 'string' || typeof payload.audioSeconds !== 'number' || typeof payload.inferenceSeconds !== 'number') {
           throw new WorkerError('protocol', 'Local speech worker returned an invalid transcript payload')
@@ -496,7 +508,16 @@ export class WorkerRuntime {
   async dispose() {
     if (this.#disposed) return
     this.#disposed = true
+    this.#lifetime.abort(new Error('The local speech worker runtime was disposed'))
     this.#clearIdle()
+    const starting = this.#starting
+    if (starting !== null) {
+      try {
+        await starting
+      } catch {
+        // The start was aborted above; the worker child is killed by its own error path.
+      }
+    }
     const info = this.#worker
     if (info !== null) {
       this.#worker = null
