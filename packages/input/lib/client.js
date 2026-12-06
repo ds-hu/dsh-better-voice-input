@@ -1211,6 +1211,7 @@ window.__ModuleLoader__.load({
       async cancel() {
         if (this.cancelled) return;
         this.cancelled = true;
+        this.pending = new Uint8Array(0);
         const sessionId = this.sessionId;
         if (!sessionId || this.finished) return;
         try {
