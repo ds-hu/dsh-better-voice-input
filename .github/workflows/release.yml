@@ -1,8 +1,9 @@
 name: Release
 
 # Publishing is a CI job, never a laptop step: a tag push runs the full quality
-# gate on the exact tree that is published, then publishes the five workspace
-# packages in dependency order and creates the GitHub release.
+# gate on the exact tree that is published, then publishes the five component
+# packages in dependency order, the bundle package last, and creates the GitHub
+# release.
 #
 # Required repository secret: NPM_TOKEN (an npm automation token with
 # read-write access to the @ds-hu scope). The tag name is the release name;
@@ -29,6 +30,34 @@ jobs:
           node-version: '22'
           cache: npm
           registry-url: 'https://registry.npmjs.org'
+      - name: Verify the tag matches every package version
+        run: |
+          node -e '
+            const fs = require("node:fs");
+            const tag = process.env.GITHUB_REF_NAME.replace(/^v/, "");
+            const manifests = [
+              "package.json",
+              ...fs.readdirSync("packages").map((name) => `packages/${name}/package.json`),
+            ];
+            const bad = manifests.filter((file) => {
+              const manifest = JSON.parse(fs.readFileSync(file, "utf8"));
+              if (manifest.version !== tag) return true;
+              if (manifest.name === "@ds-hu/dsh-better-voice-input") {
+                for (const [dependency, range] of Object.entries(manifest.dependencies || {})) {
+                  if (range !== tag) {
+                    console.error(`${dependency} is pinned to ${range}, expected ${tag}`);
+                    return true;
+                  }
+                }
+              }
+              return false;
+            });
+            if (bad.length > 0) {
+              console.error(`Tag ${process.env.GITHUB_REF_NAME} does not match: ${bad.join(", ")}`);
+              process.exit(1);
+            }
+            console.log(`All package versions match ${process.env.GITHUB_REF_NAME}`);
+          '
       - run: npm ci
       - run: npm run check
 
@@ -47,6 +76,17 @@ jobs:
         env:
           NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
         run: npm publish --access public --provenance
+
+      - name: Verify the published bundle
+        run: |
+          for attempt in 1 2 3 4 5; do
+            if npm view "$(node -p "require('./package.json').name")@$(node -p "require('./package.json').version")" version; then
+              exit 0
+            fi
+            sleep 5
+          done
+          echo "::error::the published bundle version is not visible in the registry"
+          exit 1
 
       - name: Create the GitHub release
         env:
