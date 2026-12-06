@@ -178,7 +178,18 @@ test('timeoutSignal combines cancellation sources', async () => {
 
   const timed = timeoutSignal(undefined, 5)
   assert.equal(timed.aborted, false)
-  await new Promise((resolve) => timed.addEventListener('abort', resolve, { once: true }))
+  // AbortSignal.timeout uses an unref'd timer, so keep one referenced timer alive while waiting.
+  await new Promise((resolve) => {
+    const keepAlive = setTimeout(resolve, 1_000)
+    timed.addEventListener(
+      'abort',
+      () => {
+        clearTimeout(keepAlive)
+        resolve()
+      },
+      { once: true },
+    )
+  })
   assert.equal(timed.aborted, true)
 
   // Non-positive or non-finite timeouts fall back to the caller signal only.

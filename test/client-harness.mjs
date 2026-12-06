@@ -696,7 +696,7 @@ export function staticContract(loaded) {
     id: loaded.module.id,
     requires: requiredModules(loaded.source),
     pluginName: loaded.plugin.name,
-    inject: Array.isArray(loaded.plugin.inject) ? loaded.plugin.inject : [],
+    inject: Array.isArray(loaded.plugin.inject) ? Array.from(loaded.plugin.inject) : [],
   }
 }
 

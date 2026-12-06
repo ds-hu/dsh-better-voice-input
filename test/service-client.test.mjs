@@ -222,7 +222,7 @@ test('apply registers the dictionaries, the stylesheet and the bundle configurat
   assert.equal(ctx.records.locale[0].dictionary.zh, plugin.__bviTest.dictionaries.zh)
   assert.deepEqual(ctx.records.injected, ['plugins.bundle.config'])
   assert.equal(ctx.records.slots.length, 1)
-  assert.deepEqual(ctx.records.slots[0].definition, {
+  assert.deepEqual({ ...ctx.records.slots[0].definition }, {
     name: 'plugins.bundle.config',
     key: BUNDLE,
     locale: NS,
