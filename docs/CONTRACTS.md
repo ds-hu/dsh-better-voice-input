@@ -28,13 +28,18 @@ One JSON document per data root (`<dataRoot>/config.json`):
 {
   version: 1,
   providers: { 'bvi-cloud-openai': { apiKey: '…', baseURL: '…', model: '…' } },
-  local:     { 'bvi-local-sensevoice': { variant: 'small-int8' } },
+  local:     { 'bvi-local-sensevoice': { variant: 'small-int8' },
+               'bvi-local-x-asr': { variant: 'x-asr-480ms', modelDir: '/absolute/model/directory' } },
   preferences: { releaseAction: 'insert', holdDelayMs: 280, cancelDistancePx: 72,
                  hintDismissed: false, composerHint: true, streaming: true,
                  shortcut: { enabled: false, code: 'Space', ctrl: true, alt: false,
                              shift: true, meta: false } },
 }
 ```
+
+`local[id].modelDir` is optional (v0.4 in-place reuse). The config store keeps it as an opaque
+entry value, while the service validates it and only writes or clears it through `POST /prepare`.
+See the local-provider section below.
 
 - `resolveDataRoot(input)` — accepts an explicit absolute/relative path or `{ dataRoot }` and
   returns it resolved. The library **never guesses a home directory**: a missing root throws
@@ -195,6 +200,23 @@ local provider as `ctx.speechToText.prepare(id, { variant })` (the official seam
 options object through unchanged) so a custom data root cannot desynchronize the download from
 the settings page.
 
+**Existing model directory (v0.4).** `config.local[id].modelDir` may hold an absolute directory
+path. `POST /prepare` writes or clears it (`modelDir: string|null`), and a change of the effective
+variant drops it; it is rejected for non-local providers. The service forwards it as
+`prepare(id, { variant?, modelDir: string|null, downloadSource? })`; the local provider treats
+`null` as "managed download under the plugin data root" and a string as "verify in place and use
+it":
+- every file listed for the variant must exist at the same relative path, match the pinned byte
+  count and SHA-256; the directory itself must exist and be a directory;
+- failures never fall back to a download silently — the provider publishes `failed` with the file
+  and reason, and the saved path stays in the config so the user can fix it;
+- the import never creates, copies, writes or deletes anything inside the directory; only the
+  shared VAD asset (families that need it) is still installed under the plugin data root;
+- changing the effective variant (`saveConfig`) clears `modelDir`; `modelDir: null` clears it and
+  prepares the managed layout (which may download the files);
+- the worker receives the external `variantDir`; `transcribe`, `bviStreaming` and standby wake all
+  keep using it. Source or variant changes stop the old worker before the next preparation.
+
 ## `@ds-hu/dsh-bvi-service` (host + client)
 
 ### Host (`lib/index.js`)
@@ -216,7 +238,7 @@ inside `ctx.effect`. The Connection layer owns the Host/Origin fence and browser
 | `GET /api/better-voice-input/state` | — | provider views, masked config, catalogs, install state, preferences, limits, dependency status |
 | `POST /api/better-voice-input/config` | `{ providerId, values }` | validate against the catalog field descriptors and persist |
 | `POST /api/better-voice-input/select` | `{ providerId, language }` | `ctx.speechToText.configure(patch)` |
-| `POST /api/better-voice-input/prepare` | `{ providerId, downloadSource? }` | `ctx.speechToText.prepare(id, { variant?, downloadSource? })` |
+| `POST /api/better-voice-input/prepare` | `{ providerId, modelDir?: string\|null, downloadSource? }` | persist `config.local[id].modelDir` when present, then `ctx.speechToText.prepare(id, { variant?, modelDir: string\|null, downloadSource? })` |
 | `POST /api/better-voice-input/cancel-preparation` | `{ providerId }` | `ctx.speechToText.cancelPreparation(id)` |
 | `POST /api/better-voice-input/transcribe?language=…` | raw `audio/wav` (≤ 8 MiB) | validate canonical WAV, `ctx.speechToText.transcribe`, `{ ok: true, text, audioSeconds, inferenceSeconds }` |
 | `POST /api/better-voice-input/preferences` | partial preferences | validate with `sanitizePreferences` and persist |
@@ -243,8 +265,9 @@ session when the plugin unloads. Session ids come from `crypto.randomUUID()`.
 
 Success is HTTP 2xx with `{ ok: true, ... }`; failure is a non-2xx with
 `{ ok: false, code, message }`, where the code is stable (`audio-*`, `provider-*`,
-`invalid-*`, `stream-*`, `config-error`, `dependency-missing`, `unknown-provider`,
-`body-too-large`, `unsupported-media-type`, `cancelled`, `internal`, …).
+`invalid-*` (including `invalid-directory` for a malformed `modelDir`), `stream-*`,
+`config-error`, `dependency-missing`, `unknown-provider`, `body-too-large`,
+`unsupported-media-type`, `cancelled`, `internal`, …).
 
 `GET /state` document (frozen; the settings page and the input component rely on it):
 
@@ -264,6 +287,7 @@ Success is HTTP 2xx with `{ ok: true, ... }`; failure is a non-2xx with
                 "streaming": false }],
   "local":   [{ "id": "bvi-local-sensevoice", "name": { "zh": "…", "en": "…" },
                 "languages": [], "variants": [], "defaultVariant": "…", "variant": "…",
+                "modelDir": "/absolute/model/directory",
                 "downloadSources": [], "streaming": false,
                 "install": { "phase": "unprepared" } }],
   "preferences": { "releaseAction": "insert", "holdDelayMs": 280, "cancelDistancePx": 72,
@@ -273,6 +297,8 @@ Success is HTTP 2xx with `{ ok: true, ... }`; failure is a non-2xx with
   "limits": { "maxAudioBytes": 4194304, "maxDurationSeconds": 120 }
 }
 ```
+
+Local items carry `modelDir` only when a directory is saved; the field is omitted otherwise.
 
 `providers[].preparation` is normalized for the browser: in-flight official phases
 (`downloading`, `checking`, `loading`, `cancelling`) become `preparing` with an integer
@@ -305,7 +331,8 @@ The owner passes `{ view: 'summary' | 'page' }` and no `form`, so the page draws
 persists through the HTTP API above (`GET /state` once on open, then polls every 1.5 s while a
 local model is preparing). Sections: dependency status, default provider/language, the
 **master-detail** cloud and local lists (only the selected entry renders its card: write-only +
-masked secrets, env fallback hint, docs link; variant, download/cancel/progress, estimate),
+masked secrets, env fallback hint, docs link; variant, download/cancel/progress, estimate, and an
+optional existing-model-directory field that posts `/prepare` with `modelDir`),
 composer preferences (`releaseAction`, `holdDelayMs`, `cancelDistancePx`, `composerHint`,
 `streaming`, first-run hint reset), the keyboard-shortcut recorder and a notes card. The summary
 view shows the configured cloud/local counts.

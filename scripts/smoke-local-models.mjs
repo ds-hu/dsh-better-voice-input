@@ -16,7 +16,9 @@
  * row to a minimal fake ctx, lets the registered provider download/prepare itself, then calls
  * `transcribe` with a canonical 16 kHz mono PCM16 WAV. When the provider also exposes the
  * v0.2 `bviStreaming` extension (local X-ASR), the same recording is pushed chunk by chunk
- * through a live session so the incremental decode path is exercised for real too.
+ * through a live session so the incremental decode path is exercised for real too. Finally the
+ * managed model directory is handed back through `prepare({ modelDir })` to prove the v0.4
+ * in-place reuse path verifies and loads the same files without downloading anything.
  */
 import { mkdir, readFile } from 'node:fs/promises'
 import { createWriteStream } from 'node:fs'
@@ -292,6 +294,16 @@ async function main() {
         if (flags['no-streaming'] !== 'true' && typeof provider.bviStreaming?.start === 'function') {
           const streamed = await streamRecording(provider, wav, result.text)
           log(`streaming ok ${family}/${variant}: "${streamed.text}" (${streamed.partials} partial updates)`)
+        }
+        if (flags['no-import'] !== 'true') {
+          // v0.4: the managed directory must also work as an in-place model source. The provider
+          // re-verifies every byte and restarts the worker on the same files, without a download.
+          const variantDir = path.join(modelsRoot, family, variant)
+          await provider.preparation.prepare({ variant, modelDir: variantDir })
+          await waitForReady(provider.preparation, 60 * 60 * 1000)
+          const reused = await provider.transcribe({ audio: wav, language: 'auto' }, AbortSignal.timeout(180_000))
+          if (typeof reused.text !== 'string') throw new Error('imported-directory transcribe did not return a text string')
+          log(`directory reuse ok ${family}/${variant}: "${reused.text}"`)
         }
       } catch (failure) {
         const message = failure instanceof Error ? failure.message : String(failure)

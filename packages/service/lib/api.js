@@ -9,6 +9,7 @@
  * @module @ds-hu/dsh-bvi-service/lib/api
  */
 import { randomUUID } from 'node:crypto'
+import { isAbsolute } from 'node:path'
 import {
   ConfigError,
   MAX_WAV_BYTES,
@@ -363,16 +364,24 @@ function cloudView(record, config, env) {
 }
 
 /**
+ * @param {unknown} entry - saved `config.local[providerId]` record.
+ * @returns {string|undefined} the stored model directory, when the record carries one.
+ */
+function savedModelDir(entry) {
+  return isPlainObject(entry) && isFilled(entry.modelDir) ? entry.modelDir : undefined
+}
+
+/**
  * @param {Record<string, any>} record - normalized local metadata.
  * @param {Record<string, any>} config - configuration document.
  * @param {Record<string, any>|undefined} registered - official provider view for the same id, if registered.
  * @returns {Record<string, any>} browser-safe local-model view.
  */
 function localView(record, config, registered) {
-  const saved = isPlainObject(config.local?.[record.id]) && isFilled(config.local[record.id].variant)
-    ? config.local[record.id].variant
-    : undefined
+  const savedEntry = isPlainObject(config.local?.[record.id]) ? config.local[record.id] : undefined
+  const saved = savedEntry !== undefined && isFilled(savedEntry.variant) ? savedEntry.variant : undefined
   const variant = saved !== undefined && record.variants.some((entry) => entry.id === saved) ? saved : record.defaultVariant
+  const modelDir = savedModelDir(savedEntry)
   const downloadSources = registered !== undefined && Array.isArray(registered.downloadSources)
     ? stringArray(registered.downloadSources)
     : record.downloadSources
@@ -384,6 +393,7 @@ function localView(record, config, registered) {
     variants: record.variants,
     defaultVariant: record.defaultVariant,
     variant,
+    ...(modelDir === undefined ? {} : { modelDir }),
     ...(record.setupEstimate === undefined ? {} : { setupEstimate: record.setupEstimate }),
     downloadSources,
     install: registered === undefined ? { phase: 'unprepared' } : normalizePreparation(registered.preparation),
@@ -469,6 +479,33 @@ function requiredText(body, key) {
   const value = optionalText(body, key)
   if (value === undefined) throw new ApiError(400, 'invalid-body', `${key} is required`)
   return value
+}
+
+/**
+ * Validate the optional `modelDir` field of a preparation request.
+ *
+ * A local provider may be pointed at an existing model directory. Only an absolute path is
+ * accepted — a relative one would resolve against the host process directory instead of the
+ * directory the user picked — and `null` explicitly clears the saved choice.
+ * @param {unknown} value - submitted model directory.
+ * @returns {string|null} the trimmed absolute directory, or null to clear it.
+ * @throws {ApiError} when the value is neither null nor a non-empty absolute path.
+ */
+function validateModelDir(value) {
+  if (value === null) return null
+  if (typeof value !== 'string') {
+    throw new ApiError(400, 'invalid-directory', 'modelDir must be an absolute path')
+  }
+  const directory = value.trim()
+  if (
+    directory === '' ||
+    directory.length > MAX_SETTING_LENGTH ||
+    directory.includes('\0') ||
+    !isAbsolute(directory)
+  ) {
+    throw new ApiError(400, 'invalid-directory', 'modelDir must be an absolute path')
+  }
+  return directory
 }
 
 /**
@@ -707,7 +744,12 @@ export function createApi(options) {
         throw new ApiError(400, 'unknown-variant', `Unknown local model variant: ${String(variant)}`)
       }
       await store.update((config) => {
-        config.local[providerId] = { variant }
+        const savedEntry = isPlainObject(config.local[providerId]) ? config.local[providerId] : {}
+        const savedVariant = isFilled(savedEntry.variant) ? savedEntry.variant : undefined
+        // An imported model directory is pinned to the variant it was verified for, so switching
+        // the model drops it only when the effective selection actually changes.
+        const modelDir = variant === (savedVariant ?? local.defaultVariant) ? savedModelDir(savedEntry) : undefined
+        config.local[providerId] = modelDir === undefined ? { variant } : { variant, modelDir }
       })
     }
     return await state()
@@ -739,29 +781,51 @@ export function createApi(options) {
 
   /**
    * Start or join provider-owned preparation (model download/load).
-   * @param {Record<string, any>} body - `{ providerId, downloadSource? }`.
+   * @param {Record<string, any>} body - `{ providerId, modelDir?, downloadSource? }`.
    * @returns {Promise<Record<string, any>>} the refreshed state.
    */
   async function prepare(body) {
     const payload = isPlainObject(body) ? body : {}
     const providerId = requiredText(payload, 'providerId')
+    const localModel = localRecords().find((record) => record.id === providerId)
+    // Reusing an on-disk model directory is a local-provider concept only.
+    if (localModel === undefined && payload.modelDir !== undefined) {
+      throw new ApiError(400, 'invalid-body', 'modelDir is only supported for local models')
+    }
     const speech = requireSpeech()
     const snapshot = snapshotOf(speech)
     if (!snapshot.providers.some((entry) => isPlainObject(entry) && entry.id === providerId)) {
       throw new ApiError(400, 'provider-unavailable', `Speech provider is unavailable: ${providerId}`)
     }
-    /** @type {{ variant?: string, downloadSource?: string }|undefined} */
+    /** @type {{ variant?: string, modelDir: string|null, downloadSource?: string }|undefined} */
     let options
-    const localModel = localRecords().find((record) => record.id === providerId)
     if (localModel !== undefined) {
-      // The local provider owns its variant choice: the official prepare(options) channel forwards
-      // `{ variant }` untouched, so a non-default variant picked in the settings page is the one
-      // that gets downloaded, even when the service runs on a custom data root.
-      const config = await store.read()
-      const saved = isPlainObject(config.local?.[providerId]) ? config.local[providerId].variant : undefined
-      if (isFilled(saved) && localModel.variants.some((entry) => entry.id === saved)) {
-        options = { variant: saved }
+      if (payload.modelDir !== undefined) {
+        // Persist the directory before preparing: preparation itself may fail (a rejected source,
+        // missing files, a cancelled download), but the user's directory choice stays recorded so
+        // a retry does not need to pick it again.
+        const modelDir = validateModelDir(payload.modelDir)
+        await store.update((config) => {
+          const entry = isPlainObject(config.local[providerId]) ? config.local[providerId] : {}
+          if (modelDir === null) delete entry.modelDir
+          else entry.modelDir = modelDir
+          config.local[providerId] = entry
+        })
       }
+      // The local provider owns its variant and model-source choices: the official
+      // prepare(options) channel forwards them untouched, so a non-default variant picked in the
+      // settings page is the one that gets downloaded, even when the service runs on a custom
+      // data root. `modelDir` is always explicit — null means "managed download" — so clearing a
+      // previously saved directory cannot leave a stale layout behind.
+      const config = await store.read()
+      const savedEntry = isPlainObject(config.local?.[providerId]) ? config.local[providerId] : undefined
+      const saved = savedEntry !== undefined && isFilled(savedEntry.variant) ? savedEntry.variant : undefined
+      /** @type {{ variant?: string, modelDir: string|null }} */
+      const localOptions = { modelDir: savedModelDir(savedEntry) ?? null }
+      if (saved !== undefined && localModel.variants.some((entry) => entry.id === saved)) {
+        localOptions.variant = saved
+      }
+      options = localOptions
     }
     if (payload.downloadSource !== undefined && payload.downloadSource !== null) {
       if (typeof payload.downloadSource !== 'string' || payload.downloadSource.length === 0) {

@@ -398,6 +398,45 @@ test('local models prepare with the configured download source, report progress 
   assert.equal(polling.timers.pending(), 0, 'disposal clears every timer the page owned')
 })
 
+test('an existing model directory can be reused from the local model card', async () => {
+  const fixture = setupClient()
+  await fixture.render()
+  fixture.react.findByTestId('tab-models').props.onClick()
+  await flush()
+  const open = fixture.react.findByTestId('local-model-dir-open')
+  assert.ok(open, 'the optional reuse action is offered')
+  open.props.onClick()
+  await flush()
+  const input = fixture.react.findByTestId('local-model-dir')
+  assert.equal(input.props.placeholder, '/path/to/model-directory')
+  assert.equal(fixture.react.findByTestId('local-model-dir-apply').props.disabled, true, 'an empty path cannot be applied')
+  input.props.onChange({ target: { value: '/root/asr-models/x-asr-480ms' } })
+  await flush()
+  const apply = fixture.react.findByTestId('local-model-dir-apply')
+  assert.equal(apply.props.disabled, false)
+  apply.props.onClick()
+  await flush()
+  const call = fixture.fetchStub.calls.find((entry) => entry.method === 'POST' && entry.url === `${API_BASE}/prepare`)
+  assert.deepEqual(call.json, { providerId: 'bvi-local-sensevoice', modelDir: '/root/asr-models/x-asr-480ms' })
+})
+
+test('an active model directory is shown and can be cleared back to the download path', async () => {
+  const imported = structuredClone(STATE)
+  imported.local[0].modelDir = '/root/asr-models/x-asr-480ms'
+  const fixture = setupClient({ state: imported })
+  await fixture.render()
+  fixture.react.findByTestId('tab-models').props.onClick()
+  await flush()
+  const body = fixture.react.text()
+  assert.ok(body.includes('正在使用本机目录'), 'the active directory is announced')
+  assert.ok(body.includes('/root/asr-models/x-asr-480ms'))
+  assert.ok(body.includes('本机目录'), 'the list row marks the local source')
+  fixture.react.findByTestId('local-model-dir-clear').props.onClick()
+  await flush()
+  const call = fixture.fetchStub.calls.find((entry) => entry.method === 'POST' && entry.url === `${API_BASE}/prepare`)
+  assert.deepEqual(call.json, { providerId: 'bvi-local-sensevoice', modelDir: null })
+})
+
 test('a missing official dependency renders guidance instead of controls', async () => {
   const missing = {
     ...STATE,
@@ -711,7 +750,7 @@ test('local section is master-detail and defaults to the first installed model',
   assert.equal(fixture.react.findAllByTestId('local-card').length, 1, 'only one model detail is mounted')
   assert.equal(fixture.react.findByTestId('local-card').props['data-provider'], 'bvi-local-x-asr')
   assert.equal(fixture.react.findByTestId('local-install'), undefined, 'a ready model offers no download')
-  assert.ok(fixture.react.text().includes('流式'), 'the list marks streaming-capable models')
+  assert.ok(fixture.react.text().includes('实时'), 'the list marks streaming-capable models')
 
   items[0].props.onClick()
   await flush()

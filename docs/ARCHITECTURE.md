@@ -73,14 +73,17 @@ settings page reports the missing official dependency.
   "providers": {
     "bvi-cloud-openai": { "apiKey": "...", "baseURL": "https://api.openai.com/v1", "model": "gpt-4o-transcribe" }
   },
-  "local": { "bvi-local-funasr-nano": { "variant": "nano-int8" } },
+  "local": { "bvi-local-funasr-nano": { "variant": "nano-int8" },
+             "bvi-local-x-asr": { "variant": "x-asr-480ms", "modelDir": "/absolute/model/directory" } },
   "preferences": { "releaseAction": "insert", "holdDelayMs": 280, "cancelDistancePx": 72, "hintDismissed": false }
 }
 ```
 
 - Providers read their own entry at transcription time (`readConfig()`); env fallback names are
   part of each provider descriptor (e.g. `OPENAI_API_KEY`). Config changes apply to the next
-  recording without a plugin restart.
+  recording without a plugin restart. `local[id].modelDir` is written/cleared only by
+  `POST /prepare`; it is cleared when the effective variant changes and never read as a download
+  source by the managed installer.
 - Seconds never leak: `GET /state` returns masked keys (`sk-…4f2a`) only; updates accept a new
   value or `{ "clear": true }`.
 
@@ -122,14 +125,22 @@ settings page reports the missing official dependency.
   `downloadSources` origin list (`https://huggingface.co`, `https://hf-mirror.com`).
 - Download: streaming fetch -> sha256 -> atomic rename, cancelled through `AbortSignal`,
   progress throttled; verified files are reused.
+- Existing directory (v0.4): `prepare({ modelDir })` adopts an absolute model directory that
+  already holds the variant files. `provision/import.js` verifies the pinned size and SHA-256 of
+  every file **in place**, installs only the shared VAD asset into the plugin data root when the
+  family needs one, and the worker starts on that external `variantDir`. Nothing is copied,
+  created, modified or deleted under the imported directory; a failed verification publishes the
+  official `failed` phase with a path-specific message and the saved directory stays in the config
+  for correction. Switching variant or falling back to the managed download stops the old worker
+  first.
 - Inference runs in a **child process** (`packages/local/lib/worker/entry.js`, one per family
   variant), which loads `sherpa-onnx-node`, owns that family's recognizer configuration
   (`worker/adapters.js`) and speaks a private loopback HTTP protocol (ephemeral port bound to
   `127.0.0.1`, a per-worker 64-hex bearer token passed through the child environment, JSON
   envelopes) like the official SenseVoice provider. `worker/runtime.js` in the parent owns the
   handshake, a serial decode queue, inference/idle timeouts, crash restart and termination on
-  plugin unload or variant switch. Switching variants stops the old worker before starting the new
-  one; only the selected family is resident at a time.
+  plugin unload or variant switch. Switching variants or model sources stops the old worker before
+  starting the new one; only the selected family is resident at a time.
 - Streaming (v0.2): X-ASR's `OnlineRecognizer` is also served incrementally. The worker gains
   four authenticated loopback routes (`/stream/start|chunk|finish|cancel`, PCM16LE 16 kHz);
   `worker/runtime.js` forwards them and `provider.js` exposes the optional `bviStreaming`
@@ -139,10 +150,10 @@ settings page reports the missing official dependency.
   recordings into 15–24 s segments for the families that truncate long inputs (FunASR Nano,
   Qwen3-ASR); the others decode the whole utterance. Exact per-family configuration, language
   mapping and streaming tail protocol: `docs/research/local-models.md`.
-- Provisioning: `lib/provision/{download,archive,install}.js` implement source fallback, `.part`
-  files, streaming SHA-256, atomic renames, zip extraction (no new dependency) with a
-  path-traversal whitelist, and per-variant install state. Model data lives in
-  `core/lib/catalog/local.js`.
+- Provisioning: `lib/provision/{download,archive,install,import}.js` implement source fallback,
+  `.part` files, streaming SHA-256, atomic renames, zip extraction (no new dependency) with a
+  path-traversal whitelist, per-variant install state and in-place verification of an existing
+  model directory. Model data lives in `core/lib/catalog/local.js`.
 
 ### 3.5 Service HTTP API (`service`)
 
@@ -184,9 +195,10 @@ official `VoicePreparation` page pattern. Sections:
    detail card of the **selected** provider only (API key write-only + masked, base URL, model,
    vendor fields, env hint, docs link, save). Nothing is flattened all at once, so a phone only
    scrolls through the list it is choosing from.
-3. **本地模型** — same master-detail pattern: model list (name, variant, install badge) and a
-   detail pane with variant selector, download / cancel / retry, progress, languages and
-   disk/memory estimate.
+3. **本地模型** — same master-detail pattern: model list (name, variant, install state) and a
+   detail pane with variant selector, download / cancel / retry, progress, languages,
+   disk/memory estimate, and an optional existing-model-directory field that verifies and reuses
+   an on-disk model in place (v0.4).
 4. **交互** — release action (insert draft / send, default insert), hold delay, slide-up cancel
    distance, composer placeholder hint (`composerHint`, default on: “发消息或按住说话”), live
    streaming display toggle (`streaming`, default on), first-run hint reset.
@@ -307,8 +319,9 @@ reference; text is centered around 38 % of the viewport height, waveform band ar
 
 - `npm test` runs `node --test`: core store/WAV/HTTP/provider-factory invariants, per-provider
   request/response adapters against a local mock HTTP server, service API/host against a fake
-  `speechToText` service, local catalog/provision/worker protocol and recognizer-config builders
-  (no native load), both browser entries loaded in a `vm` harness (factory contract, placement,
+  `speechToText` service, local catalog/provision/worker protocol, in-place model-directory
+  verification/source switching and recognizer-config builders (no native load), both browser
+  entries loaded in a `vm` harness (factory contract, placement,
   gesture state machine, WAV encoder, preference handling), streaming session relays and the
   optional-credential path, the six cloud realtime frame codecs against the shared session
   harness (no network: fake socket + fake protocol), and one cross-component test that holds the

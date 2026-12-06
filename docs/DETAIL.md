@@ -22,7 +22,9 @@ The official bundle ships one host-local model. This bundle registers **21 servi
   and X-ASR, each with selectable variants. They run on this machine through `sherpa-onnx-node`,
   downloaded on first use into `$DSH_HOME/better-voice-input/models` and verified file by file
   against pinned SHA-256 digests. Local inference runs in a child process, so a model failure never
-  takes Harness down.
+  takes Harness down. If the model files already exist (for example a directory you manage with
+  sherpa-onnx yourself), the settings page can reuse it in place after the same verification, with
+  no copy.
 
 Components: **更多语音识别模型 · 云端**, **更多语音识别模型 · 本地**, and **语音识别服务**
 (config store, the same-origin HTTP API, and this settings page).
@@ -76,7 +78,9 @@ and a CPU (no GPU required).
 Speech is sent only to the service you chose — your configured vendor endpoint, or this machine for
 local models. There is no telemetry and no relay. API keys stay on the host (masked in the browser,
 `0600` on disk). Model downloads come from the upstream sherpa-onnx repositories and are verified
-against pinned digests.
+against pinned digests. Local models run inside the DSH host process, so a phone browsing the Web
+GUI remotely still sends audio only to your DSH machine — no OpenAI-compatible wrapper is needed
+for remote use.
 
 ## Links
 

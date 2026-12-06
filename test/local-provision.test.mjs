@@ -1,17 +1,18 @@
 /**
- * Provisioning tests: verified downloads, the dependency-free ZIP reader and the variant
- * installation state machine.
+ * Provisioning tests: verified downloads, the dependency-free ZIP reader, the variant installation
+ * state machine and in-place imports of an existing model directory.
  *
  * Everything runs against a local `node:http` server and synthetic ZIP fixtures built in this
  * file, so no real network, GitHub/HuggingFace access or native library is involved. The tests pin
  * the guarantees the official preparation UI depends on: source fallback, `.part` cleanup, SHA-256
  * enforcement, atomic publication, cancellation, archive whitelisting and traversal rejection,
- * single-flight installation and cached-file reuse.
+ * single-flight installation, cached-file reuse, and the read-only verification of imported
+ * directories (including the shared-VAD-only write into the model root).
  */
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { readFile, readdir, stat, writeFile } from 'node:fs/promises'
-import { join } from 'node:path'
+import { mkdir, readFile, readdir, stat, writeFile } from 'node:fs/promises'
+import { dirname, join } from 'node:path'
 import { deflateRawSync } from 'node:zlib'
 import { setTimeout as delay } from 'node:timers/promises'
 
@@ -30,6 +31,7 @@ import {
   safeEntryName,
 } from '../packages/local/lib/provision/archive.js'
 import {
+  InstallError,
   archiveCachePath,
   downloadSourcesForVariant,
   ensureSharedAsset,
@@ -39,6 +41,7 @@ import {
   variantDirectory,
   verifyVariant,
 } from '../packages/local/lib/provision/install.js'
+import { verifyImportedVariant } from '../packages/local/lib/provision/import.js'
 import { scratch, sendBytes, sha256, startServer } from './fixtures/harness.mjs'
 
 /* ------------------------------------------------------------------------------------------------
@@ -661,4 +664,175 @@ test('ensureSharedAsset installs once and downloadSourcesForVariant filters orig
   assert.deepEqual(downloadSourcesForVariant(hfModel, hfVariant), ['https://huggingface.co', 'https://hf-mirror.com'])
   const archiveVariant = { files: [], archive: { url: 'https://github.com/org/repo/releases/download/models/x.zip' } }
   assert.deepEqual(downloadSourcesForVariant(hfModel, archiveVariant), ['https://github.com'])
+})
+
+/* ------------------------------------------------------------------------------------------------
+ * Imported model directories
+ * ---------------------------------------------------------------------------------------------- */
+
+/**
+ * Write one catalog variant into a directory the user owns, exactly as an import would see it.
+ * @param {import('node:test').TestContext} t - test context.
+ * @param {Array<{ relativePath: string, payload: Buffer }>} parts - catalog-relative payloads.
+ * @returns {Promise<string>} absolute imported directory.
+ */
+async function importedDirectory(t, parts) {
+  const directory = await scratch(t)
+  for (const part of parts) {
+    const path = join(directory, ...part.relativePath.split('/'))
+    await mkdir(dirname(path), { recursive: true })
+    await writeFile(path, part.payload)
+  }
+  return directory
+}
+
+/**
+ * @param {string} directory - directory to list recursively.
+ * @returns {Promise<string[]>} sorted relative entries.
+ */
+async function directoryEntries(directory) {
+  return (await readdir(directory, { recursive: true })).sort()
+}
+
+test('verifyImportedVariant accepts an intact directory without downloading or writing', async (t) => {
+  const parts = [
+    { relativePath: 'model.int8.onnx', payload: Buffer.from('imported-model-'.repeat(20)), path: '/model.int8.onnx' },
+    { relativePath: 'tokenizer/tokens.txt', payload: Buffer.from('imported-tokens'), path: '/tokens.txt' },
+  ]
+  const { model, variant } = perFileFixture('http://127.0.0.1:1', parts)
+  const directory = await importedDirectory(t, parts)
+  const entries = await directoryEntries(directory)
+  const root = await scratch(t)
+  /** @type {Array<Record<string, any>>} */
+  const progress = []
+  const imported = await verifyImportedVariant({
+    root,
+    model,
+    variant,
+    directory,
+    onProgress: (entry) => progress.push(entry),
+    fetchImpl: () => { throw new Error('an intact imported directory must not use the network') },
+  })
+  assert.equal(imported.variantDir, directory)
+  assert.equal(imported.vadPath, undefined)
+  assert.deepEqual([...imported.files.keys()], parts.map((part) => part.relativePath))
+  for (const part of parts) {
+    assert.deepEqual(await readFile(/** @type {string} */ (imported.files.get(part.relativePath))), part.payload)
+  }
+  assert.ok(progress.some((entry) => entry.phase === 'verifying' && entry.step === 'verify'))
+  assert.deepEqual(await directoryEntries(directory), entries)
+  // Without a VAD asset the plugin data root is not touched either.
+  assert.deepEqual(await readdir(root), [])
+})
+
+test('verifyImportedVariant rejects a missing directory with a layout error', async (t) => {
+  const { model, variant } = perFileFixture('http://127.0.0.1:1', [])
+  const directory = join(await scratch(t), 'missing-model')
+  await assert.rejects(
+    verifyImportedVariant({ root: await scratch(t), model, variant, directory }),
+    (error) => error instanceof InstallError && error.code === 'layout' && /does not exist/.test(error.message),
+  )
+})
+
+test('verifyImportedVariant rejects a path that is not a directory', async (t) => {
+  const { model, variant } = perFileFixture('http://127.0.0.1:1', [])
+  const directory = join(await scratch(t), 'model.bin')
+  await writeFile(directory, Buffer.from('not a directory'))
+  await assert.rejects(
+    verifyImportedVariant({ root: await scratch(t), model, variant, directory }),
+    (error) => error instanceof InstallError && error.code === 'layout' && /not a directory/.test(error.message),
+  )
+})
+
+test('verifyImportedVariant rejects a directory with a missing file', async (t) => {
+  const parts = [
+    { relativePath: 'model.int8.onnx', payload: Buffer.from('model'), path: '/model.int8.onnx' },
+    { relativePath: 'tokens.txt', payload: Buffer.from('tokens'), path: '/tokens.txt' },
+  ]
+  const { model, variant } = perFileFixture('http://127.0.0.1:1', parts)
+  const directory = await importedDirectory(t, [parts[0]])
+  await assert.rejects(
+    verifyImportedVariant({ root: await scratch(t), model, variant, directory }),
+    (error) => error instanceof InstallError && error.code === 'verify' && /tokens\.txt: missing/.test(error.message),
+  )
+})
+
+test('verifyImportedVariant rejects a file with the wrong size', async (t) => {
+  const expected = Buffer.from('expected-model-bytes')
+  const { model, variant } = perFileFixture('http://127.0.0.1:1', [
+    { relativePath: 'model.int8.onnx', payload: expected, path: '/model.int8.onnx' },
+  ])
+  const directory = await importedDirectory(t, [{ relativePath: 'model.int8.onnx', payload: Buffer.from('short') }])
+  await assert.rejects(
+    verifyImportedVariant({ root: await scratch(t), model, variant, directory }),
+    (error) => error instanceof InstallError && error.code === 'verify'
+      && error.message.includes('model.int8.onnx')
+      && error.message.includes(`expected ${expected.length} bytes`),
+  )
+})
+
+test('verifyImportedVariant rejects a file with the wrong SHA-256 digest', async (t) => {
+  const expected = Buffer.from('expected-model-bytes')
+  const { model, variant } = perFileFixture('http://127.0.0.1:1', [
+    { relativePath: 'model.int8.onnx', payload: expected, path: '/model.int8.onnx' },
+  ])
+  const directory = await importedDirectory(t, [{ relativePath: 'model.int8.onnx', payload: Buffer.from('tampered-model-bytes') }])
+  await assert.rejects(
+    verifyImportedVariant({ root: await scratch(t), model, variant, directory }),
+    (error) => error instanceof InstallError && error.code === 'verify'
+      && /SHA-256/.test(error.message)
+      && error.message.includes(variant.files[0].sha256),
+  )
+})
+
+test('verifyImportedVariant installs the shared VAD in the model root and reuses it', async (t) => {
+  const vad = Buffer.from('silero-vad-bytes')
+  const harness = await startServer((request, response) => {
+    if (request.url === '/vad.onnx') {
+      sendBytes(response, vad)
+      return
+    }
+    response.writeHead(404)
+    response.end()
+  })
+  t.after(() => harness.close())
+  const parts = [{ relativePath: 'model.int8.onnx', payload: Buffer.from('imported-model'), path: '/model.int8.onnx' }]
+  const { model, variant } = perFileFixture(harness.origin, parts)
+  const directory = await importedDirectory(t, parts)
+  const entries = await directoryEntries(directory)
+  const root = await scratch(t)
+  const vadAsset = { name: 'silero_vad.onnx', bytes: vad.length, sha256: sha256(vad), url: `${harness.origin}/vad.onnx` }
+  const imported = await verifyImportedVariant({ root, model, variant, vadAsset, directory })
+  assert.equal(imported.vadPath, sharedAssetPath(root, vadAsset))
+  assert.deepEqual(await readFile(/** @type {string} */ (imported.vadPath)), vad)
+  assert.deepEqual(harness.hits, ['/vad.onnx'])
+  // The imported directory is untouched: the shared asset lives under the plugin data root.
+  assert.deepEqual(await directoryEntries(directory), entries)
+  const second = await verifyImportedVariant({
+    root,
+    model,
+    variant,
+    vadAsset,
+    directory,
+    fetchImpl: () => { throw new Error('a verified shared VAD must not be downloaded again') },
+  })
+  assert.equal(second.vadPath, imported.vadPath)
+  assert.equal(harness.hits.length, 1)
+})
+
+test('verifyImportedVariant aborts hashing when the signal is cancelled', async (t) => {
+  const parts = [{ relativePath: 'model.onnx', payload: Buffer.alloc(32 * 1024 * 1024, 7), path: '/model.onnx' }]
+  const { model, variant } = perFileFixture('http://127.0.0.1:1', parts)
+  const directory = await importedDirectory(t, parts)
+  const controller = new AbortController()
+  const pending = verifyImportedVariant({
+    root: await scratch(t),
+    model,
+    variant,
+    directory,
+    signal: controller.signal,
+  })
+  await delay(2)
+  controller.abort(new Error('verification cancelled by test'))
+  await assert.rejects(pending, /verification cancelled by test/)
 })

@@ -10,12 +10,15 @@
  * session state machine, ProviderError mapping).
  *
  * The provider is driven end-to-end through the real installer and the deterministic fake worker
- * fixture: downloads come from a loopback HTTP server and no native library is loaded.
+ * fixture: downloads come from a loopback HTTP server and no native library is loaded. The
+ * imported-directory tests cover the `modelDir` extension: a user-provided directory is verified in
+ * place, the managed download is skipped, and the worker is restarted when the source changes.
  */
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { readFile, stat } from 'node:fs/promises'
-import { join } from 'node:path'
+import { fork } from 'node:child_process'
+import { mkdir, readdir, readFile, stat, writeFile } from 'node:fs/promises'
+import { dirname, join } from 'node:path'
 import { setTimeout as delay } from 'node:timers/promises'
 import { fileURLToPath } from 'node:url'
 
@@ -113,7 +116,7 @@ function pcmChunk(samples) {
 /**
  * Start a model server, build a provider and register cleanup.
  * @param {import('node:test').TestContext} t - test context.
- * @param {{ specs?: Record<string, Array<{ relativePath: string, payload: Buffer, path: string }>>, variantIds?: Record<string, string>, slowPaths?: string[], failPaths?: string[], idleTimeoutMs?: number, readSelectedVariant?: Function, family?: string, languages?: string[], name?: { zh: string, en: string }, runtime?: Record<string, any>, streaming?: boolean }} [options] - fixture layout.
+ * @param {{ specs?: Record<string, Array<{ relativePath: string, payload: Buffer, path: string }>>, variantIds?: Record<string, string>, slowPaths?: string[], failPaths?: string[], idleTimeoutMs?: number, readSelectedVariant?: Function, family?: string, languages?: string[], name?: { zh: string, en: string }, runtime?: Record<string, any>, streaming?: boolean, logger?: (message: string) => void, forkImpl?: Function }} [options] - fixture layout.
  * @returns {Promise<{ harness: Awaited<ReturnType<typeof startServer>>, root: string, model: Record<string, any>, provider: ReturnType<typeof createLocalProvider> }>} fixture.
  */
 async function createFixture(t, options = {}) {
@@ -155,11 +158,13 @@ async function createFixture(t, options = {}) {
     model,
     dataRoot: root,
     readSelectedVariant: options.readSelectedVariant,
+    logger: options.logger,
     workerOptions: {
       entryPath: WORKER_ENTRY,
       handshakeTimeoutMs: 5_000,
       inferenceTimeoutMs: 2_000,
       idleTimeoutMs: options.idleTimeoutMs ?? 0,
+      forkImpl: options.forkImpl,
     },
   })
   t.after(() => provider.dispose())
@@ -179,6 +184,46 @@ async function waitForPhase(provider, phase, timeoutMs = 5_000) {
     await delay(10)
   }
   throw new Error(`phase ${phase} was not reached (last: ${provider.preparation.snapshot().phase})`)
+}
+
+/**
+ * Write one catalog variant into a directory outside the model root, as a user import would.
+ * @param {import('node:test').TestContext} t - test context.
+ * @param {Array<{ relativePath: string, payload: Buffer }>} parts - catalog-relative payloads.
+ * @returns {Promise<string>} absolute imported directory.
+ */
+async function importedDirectory(t, parts) {
+  const directory = await scratch(t)
+  for (const part of parts) {
+    const path = join(directory, ...part.relativePath.split('/'))
+    await mkdir(dirname(path), { recursive: true })
+    await writeFile(path, part.payload)
+  }
+  return directory
+}
+
+/**
+ * Recursively list one directory, so tests can assert an imported directory stayed untouched.
+ * @param {string} directory - directory to list.
+ * @returns {Promise<string[]>} sorted relative entries.
+ */
+async function directoryEntries(directory) {
+  return (await readdir(directory, { recursive: true })).sort()
+}
+
+/**
+ * Count the worker processes a provider starts, without changing how they run.
+ * @returns {{ forkImpl: (modulePath: string, args: string[], options: Record<string, any>) => import('node:child_process').ChildProcess, starts: () => number }} fork implementation plus the start counter.
+ */
+function countingForks() {
+  let starts = 0
+  return {
+    forkImpl: (modulePath, args, options) => {
+      starts += 1
+      return fork(modulePath, args, options)
+    },
+    starts: () => starts,
+  }
 }
 
 test('info carries the official provider metadata for the settings page', async (t) => {
@@ -291,6 +336,111 @@ test('asking for another variant switches the installation and the worker', asyn
   assert.deepEqual(await readFile(join(root, 'sensevoice', 'alt-int8', 'model.int8.onnx')), ALT_SPEC[0].payload)
   const result = await provider.transcribe({ audio: CANONICAL_WAV, language: 'zh' })
   assert.match(result.text, /^ok:/)
+})
+
+test('importing an existing model directory prepares without downloading and transcribes', async (t) => {
+  const { provider, harness } = await createFixture(t)
+  const directory = await importedDirectory(t, TINY_SPEC)
+  const entries = await directoryEntries(directory)
+  /** @type {Array<Record<string, any>>} */
+  const states = []
+  const unsubscribe = provider.preparation.subscribe(() => states.push(provider.preparation.snapshot()))
+  await provider.preparation.prepare({ variant: 'tiny-int8', modelDir: directory })
+  unsubscribe()
+  assert.equal(provider.preparation.snapshot().phase, 'ready')
+  assert.equal(provider.preparation.snapshot().variant, 'tiny-int8')
+  assert.equal(states.find((state) => state.phase === 'checking')?.step, 'import')
+  assert.ok(states.some((state) => state.phase === 'loading'), 'loading phase was published')
+  assert.equal(states.some((state) => state.phase === 'downloading'), false)
+  assert.deepEqual(harness.hits, [])
+  assert.deepEqual(await directoryEntries(directory), entries)
+  assert.deepEqual(await provider.transcribe({ audio: CANONICAL_WAV, language: 'zh' }), {
+    text: `ok:${CANONICAL_WAV.byteLength}:zh`,
+    audioSeconds: 0.5,
+    inferenceSeconds: 0.1,
+  })
+})
+
+test('a model prepared from an imported directory still streams', async (t) => {
+  const { provider, harness } = await createFixture(t, xasrOptions())
+  const directory = await importedDirectory(t, TINY_SPEC)
+  await provider.preparation.prepare({ variant: 'tiny-int8', modelDir: directory })
+  assert.equal(provider.preparation.snapshot().phase, 'ready')
+  assert.deepEqual(harness.hits, [])
+  const session = await provider.bviStreaming.start({ language: 'zh' })
+  assert.deepEqual(await session.push(pcmChunk(500)), { partial: 'partial:1000:zh' })
+  const result = await session.finish()
+  assert.equal(result.text, 'final:1000:zh')
+  assert.equal(result.audioSeconds, 1000 / 32000)
+})
+
+test('an imported directory with a wrong digest fails without starting a worker', async (t) => {
+  const forks = countingForks()
+  const { provider } = await createFixture(t, { forkImpl: forks.forkImpl })
+  // Same byte count as the catalog payload, different content: only the SHA-256 check can fail.
+  const directory = await importedDirectory(t, [
+    { relativePath: 'model.int8.onnx', payload: Buffer.from('tiny-model-byteZ') },
+    TINY_SPEC[1],
+  ])
+  /** @type {Array<Record<string, any>>} */
+  const states = []
+  const unsubscribe = provider.preparation.subscribe(() => states.push(provider.preparation.snapshot()))
+  await provider.preparation.prepare({ variant: 'tiny-int8', modelDir: directory })
+  unsubscribe()
+  const snapshot = provider.preparation.snapshot()
+  assert.equal(snapshot.phase, 'failed')
+  assert.match(String(snapshot.message), /SHA-256/)
+  assert.equal(states.some((state) => state.phase === 'loading'), false)
+  assert.equal(forks.starts(), 0)
+  await assert.rejects(provider.transcribe({ audio: CANONICAL_WAV }), /not prepared|unavailable/)
+})
+
+test('switching between the managed download and an imported directory restarts the worker', async (t) => {
+  const forks = countingForks()
+  /** @type {string[]} */
+  const logs = []
+  const { provider, harness } = await createFixture(t, {
+    forkImpl: forks.forkImpl,
+    logger: (message) => logs.push(message),
+  })
+  await provider.preparation.prepare({ variant: 'tiny-int8' })
+  assert.equal(provider.preparation.snapshot().phase, 'ready')
+  const downloaded = harness.hits.length
+  assert.equal(forks.starts(), 1)
+  const directory = await importedDirectory(t, TINY_SPEC)
+  await provider.preparation.prepare({ variant: 'tiny-int8', modelDir: directory })
+  assert.equal(provider.preparation.snapshot().phase, 'ready')
+  assert.equal(forks.starts(), 2)
+  assert.equal(harness.hits.length, downloaded)
+  await provider.preparation.prepare({ variant: 'tiny-int8', modelDir: null })
+  assert.equal(provider.preparation.snapshot().phase, 'ready')
+  assert.equal(forks.starts(), 3)
+  assert.equal(harness.hits.length, downloaded)
+  assert.equal(logs.filter((message) => /source-switch/.test(message)).length, 2)
+  assert.match((await provider.transcribe({ audio: CANONICAL_WAV })).text, /^ok:/)
+})
+
+test('repeated import of the same directory is idempotent', async (t) => {
+  const forks = countingForks()
+  const { provider, harness } = await createFixture(t, { forkImpl: forks.forkImpl })
+  const directory = await importedDirectory(t, TINY_SPEC)
+  await provider.preparation.prepare({ variant: 'tiny-int8', modelDir: directory })
+  await provider.preparation.prepare({ variant: 'tiny-int8', modelDir: directory })
+  // An omitted modelDir keeps the current (imported) source while the provider is ready.
+  await provider.preparation.prepare()
+  await provider.preparation.prepare({ variant: 'tiny-int8' })
+  assert.equal(provider.preparation.snapshot().phase, 'ready')
+  assert.equal(forks.starts(), 1)
+  assert.deepEqual(harness.hits, [])
+})
+
+test('an invalid modelDir is rejected synchronously', async (t) => {
+  const { provider } = await createFixture(t)
+  assert.throws(() => provider.preparation.prepare({ variant: 'tiny-int8', modelDir: 'models/tiny-int8' }), /absolute path/)
+  assert.throws(() => provider.preparation.prepare({ variant: 'tiny-int8', modelDir: '  ' }), /modelDir/)
+  assert.throws(() => provider.preparation.prepare({ variant: 'tiny-int8', modelDir: '/tmp/bad\0dir' }), /NUL/)
+  assert.throws(() => provider.preparation.prepare({ variant: 'tiny-int8', modelDir: 42 }), /modelDir/)
+  assert.equal(provider.preparation.snapshot().phase, 'unprepared')
 })
 
 test('cancel stops a running preparation and another variant can then be prepared', async (t) => {

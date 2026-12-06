@@ -95,6 +95,13 @@ public realtime websocket yet and stays batch-only.
 Models are downloaded on first use and verified file by file; the settings page shows each
 variant's download size and links its upstream license.
 
+If the files already exist on this machine, reuse an existing model directory from the models
+tab instead: the plugin verifies the pinned sizes and SHA-256 digests **in place** and then uses
+it as-is. Nothing is
+copied, and no OpenAI-compatible wrapper is needed for remote access. Host-local inference runs
+inside the DSH host process, so a phone browsing the Web GUI remotely still sends audio only to
+your DSH machine.
+
 ## Install
 
 ```sh

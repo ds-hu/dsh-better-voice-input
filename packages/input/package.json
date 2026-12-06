@@ -1,6 +1,6 @@
 {
   "name": "@ds-hu/dsh-bvi-input",
-  "version": "0.3.0",
+  "version": "0.4.0",
   "description": "Better voice input: long-press the composer to talk (one hold detection for desktop and touch), a DeepSeek-App-style full-screen recording overlay — slide up to cancel, release to insert or send.",
   "type": "module",
   "main": "lib/index.js",
