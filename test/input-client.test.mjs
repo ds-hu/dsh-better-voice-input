@@ -574,7 +574,7 @@ test('streaming client: audio captured before /stream/start resolves is still re
 test('streaming client: a fast release waits for /stream/start and still finishes the take', async () => {
   let releaseStart
   const calls = []
-  const fetchImpl = async (url, init = {}) => {
+  const fetchImpl = async (url) => {
     const target = String(url)
     calls.push(target)
     if (target.endsWith('/stream/start')) {
@@ -600,7 +600,7 @@ test('streaming client: a fast release waits for /stream/start and still finishe
 test('streaming client: cancelling while /stream/start is in flight closes the host session', async () => {
   let releaseStart
   const calls = []
-  const fetchImpl = async (url, init = {}) => {
+  const fetchImpl = async (url) => {
     const target = String(url)
     calls.push(target)
     if (target.endsWith('/stream/start')) {
