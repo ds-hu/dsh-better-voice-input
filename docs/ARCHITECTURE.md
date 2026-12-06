@@ -106,12 +106,22 @@ settings page reports the missing official dependency.
   `downloadSources` origin list (`https://huggingface.co`, `https://hf-mirror.com`).
 - Download: streaming fetch -> sha256 -> atomic rename, cancelled through `AbortSignal`,
   progress throttled; verified files are reused.
-- Inference runs in a **child process** (`lib/worker.js`, Node `child_process.fork`), which loads
-  `sherpa-onnx-node`, owns one recognizer per family config, and speaks a private loopback HTTP
-  protocol (bearer token, JSON) like the official SenseVoice provider. The parent keeps at most
-  one warm worker, enforces timeouts, and terminates it on plugin unload/idle.
-- VAD: reuse the same Silero VAD strategy for long recordings where the model family benefits;
-  otherwise decode the whole utterance. Exact config per family: `docs/research/local-models.md`.
+- Inference runs in a **child process** (`packages/local/lib/worker/entry.js`, one per family
+  variant), which loads `sherpa-onnx-node`, owns that family's recognizer configuration
+  (`worker/adapters.js`) and speaks a private loopback HTTP protocol (ephemeral port bound to
+  `127.0.0.1`, a per-worker 64-hex bearer token passed through the child environment, JSON
+  envelopes) like the official SenseVoice provider. `worker/runtime.js` in the parent owns the
+  handshake, a serial decode queue, inference/idle timeouts, crash restart and termination on
+  plugin unload or variant switch. Switching variants stops the old worker before starting the new
+  one; only the selected family is resident at a time.
+- VAD: the shared Silero VAD asset is downloaded alongside the model and used to cut long
+  recordings into 15–24 s segments for the families that truncate long inputs (FunASR Nano,
+  Qwen3-ASR); the others decode the whole utterance. Exact per-family configuration, language
+  mapping and streaming tail protocol: `docs/research/local-models.md`.
+- Provisioning: `lib/provision/{download,archive,install}.js` implement source fallback, `.part`
+  files, streaming SHA-256, atomic renames, zip extraction (no new dependency) with a
+  path-traversal whitelist, and per-variant install state. Model data lives in
+  `core/lib/catalog/local.js`.
 
 ### 3.5 Service HTTP API (`service`)
 
@@ -237,11 +247,12 @@ reference; text is centered around 38 % of the viewport height, waveform band ar
 
 ## 6. Testing and release
 
-- `npm test` runs `node --test test/*.test.mjs`: core store/WAV/catalog invariants, per-provider
-  request/response adapters against a local mock HTTP server, service API against a fake
-  `speechToText` service, local catalog and recognizer-config builders (no native load), client
-  module loaded in a `vm` harness (factory contract, gesture state machine, WAV encoder,
-  preference handling).
+- `npm test` runs `node --test`: core store/WAV/HTTP/provider-factory invariants, per-provider
+  request/response adapters against a local mock HTTP server, service API/host against a fake
+  `speechToText` service, local catalog/provision/worker protocol and recognizer-config builders
+  (no native load), both browser entries loaded in a `vm` harness (factory contract, placement,
+  gesture state machine, WAV encoder, preference handling), and one cross-component test that
+  holds the 21-provider and release/documentation contracts together.
 - `npm run lint` is part of `npm run check`; CI (`.github/workflows/ci.yml`) is the only place
   these run, on Node 20 and 22.
 - `.github/workflows/release.yml` publishes core -> service/cloud/local/input -> bundle on a `v*`
