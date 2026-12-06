@@ -123,10 +123,17 @@ each catalog record with its adapter and returns the runtime descriptors consume
   docs: 'https://...',
   variants: [{ id, label: { zh, en }, bytes, files: [{ name, bytes, sha256, url, mirrorURL? }] }],
   defaultVariant: 'small-int8',
-  runtime: { kind: 'offline' | 'online', configure: (paths) => recognizerConfig },
+  runtime: { kind: 'offline' | 'online' },
   setupEstimate: { recommendedDiskBytes, expectedMemoryBytes, minimumMinutes, maximumMinutes },
 }
 ```
+
+The file is **data only** (no functions, no Node APIs): `packages/local` builds the sherpa-onnx
+`OfflineRecognizer`/`OnlineRecognizer` configuration literals from it inside its worker adapters.
+As with `catalog/cloud.js`, the module physically lives in `core` (so the service can render the
+settings page without depending on the local package) and is owned by `packages/local`; the
+release workflow publishes every package at the same version, so catalog edits ship in the same
+release as their adapters.
 
 ## `@ds-hu/dsh-bvi-service` (host + client)
 

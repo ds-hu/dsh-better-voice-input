@@ -1,155 +1,101 @@
-# Better voice input for DeepSeek Harness
+# 更好的语音输入
 
-**21 speech-recognition services and a DeepSeek-App-style hold-to-talk composer for the DSH Web GUI.**
+[English →](README.en.md)
 
-`@ds-hu/dsh-better-voice-input` is a plugin bundle for [DeepSeek Harness](https://github.com/deepseek-ai/deepseek-harness).
-It extends the official experimental voice-input plugin (`@deepseek-ai/dsh-experimental-voice-input-bundle`)
-in the two places that bundle leaves open:
+为 DeepSeek Harness 的 Web GUI 增加 **21 个语音识别服务**，并把输入框变成 DeepSeek App 那样
+**按住说话**的录音入口。
 
-- **More recognizers.** The official bundle ships one host-local model (SenseVoice). This bundle
-  registers **14 cloud providers and 7 downloadable local models** on the same `ctx.speechToText`
-  seam, and gives the bundle its own settings page in the Plugins panel.
-- **A better composer interaction.** Instead of a click-to-record toolbar button, **hold the
-  composer** to talk — exactly like the DeepSeek App: a full-screen recording overlay with a live
-  waveform, *slide up to cancel*, release to transcribe.
+![按住输入框说话：蓝色录音浮层与上滑取消的红色浮层](https://raw.githubusercontent.com/ds-hu/dsh-better-voice-input/main/docs/preview.svg)
 
-![The composer hint, the blue recording overlay and the red cancel overlay](https://raw.githubusercontent.com/ds-hu/dsh-better-voice-input/main/docs/preview.svg)
+## 功能
 
-## Components
+- **21 个语音识别服务。** 14 家云端接口（OpenAI、火山引擎、阿里云百炼、腾讯云、智谱、
+  ElevenLabs、Gemini、SiliconFlow、Soniox、阶跃星辰、Cohere、OpenRouter、小米 MiMo、
+  DeepSeek），加上 7 个在本机运行的模型系列（SenseVoice、FunASR Nano、Qwen3-ASR、Parakeet、
+  GigaAM、FireRedASR、X-ASR）。在插件面板里选中即用，随时切换。
+- **按住输入框说话。** 桌面与触屏共用同一套长按判定：按住输入框出现全屏录音浮层与实时波形，
+  上滑离开取消区、松手取消，其他位置松手开始转写。
+- **松手之后由你决定。** 默认把识别结果插入草稿光标处，也可以在设置里改成松手直接发送。
+- **本地模型可离线。** 7 个本地系列下载后完全在本机推理，音频不出机器；不需要 GPU。
+- **密钥留在本机。** 设置页里填写的 API Key 只写到本机配置文件，界面始终只显示掩码。
 
-The bundle contains four independently switchable rows, mirroring the official bundle's layout:
+## 设置
 
-| Row | What it does |
-| --- | --- |
-| **更多语音识别模型 · 云端** | 14 cloud speech-to-text providers (`packages/cloud`) |
-| **更多语音识别模型 · 本地** | 7 local sherpa-onnx model families, downloaded on first use (`packages/local`) |
-| **语音识别服务** | config store, same-origin HTTP API, model downloads, the bundle's settings page (`packages/service`) |
-| **更好的语音输入** | long-press hold-to-talk overlay in the composer (`packages/input`) |
+![设置页：选择语音服务、下载本地模型、选择松手行为](https://raw.githubusercontent.com/ds-hu/dsh-better-voice-input/main/docs/preview-settings.svg)
 
-`packages/core` is a shared library (config store, WAV helpers, provider factory, catalogs) and
-has no row of its own.
+1. 安装后在 **Plugins** 面板启用本插件，打开详情页 → **设置**。
+2. 选择云端服务并填写 API Key（也支持环境变量兜底），或下载一个本地模型。
+3. 需要的话，把「松手之后」从 **插入草稿** 改为 **直接发送**。
+4. 回到对话，把光标放到要插入文字的位置，按住输入框说话。
 
-## Models
+## 云端服务
 
-### Cloud (14)
-
-| Provider | Default model | API-key environment variable |
+| 供应商 | 默认模型 | 环境变量 |
 | --- | --- | --- |
 | SiliconFlow 硅基流动 | `FunAudioLLM/SenseVoiceSmall` | `SILICONFLOW_API_KEY` |
-| Volcengine 火山引擎 | `bigmodel` (flash) | `VOLCENGINE_API_KEY` |
+| 火山引擎 | `bigmodel`（flash） | `VOLCENGINE_API_KEY` |
 | ElevenLabs | `scribe_v3` | `ELEVENLABS_API_KEY` |
 | OpenAI | `gpt-transcribe` | `OPENAI_API_KEY` |
 | OpenRouter | `qwen/qwen3-asr-1.7b` | `OPENROUTER_API_KEY` |
-| DashScope 阿里云百炼 | `qwen-audio-3.1-asr-flash` | `DASHSCOPE_API_KEY` |
-| DeepSeek | (service default) | `DEEPSEEK_API_KEY` |
+| 阿里云百炼 | `qwen-audio-3.1-asr-flash` | `DASHSCOPE_API_KEY` |
+| DeepSeek | 服务默认 | `DEEPSEEK_API_KEY` |
 | Google Gemini | `gemini-3.5-transcribe` | `GEMINI_API_KEY` |
-| Xiaomi MiMo 小米 | `mimo-v2.5-asr` | `MIMO_API_KEY` |
-| Tencent Cloud 腾讯云 | engine `16k_zh` | `TENCENT_ASR_APP_ID` + `TENCENT_ASR_SECRET_ID` + `TENCENT_ASR_SECRET_KEY` |
+| 小米 MiMo | `mimo-v2.5-asr` | `MIMO_API_KEY` |
+| 腾讯云 | 引擎 `16k_zh` | `TENCENT_ASR_APP_ID` / `TENCENT_ASR_SECRET_ID` / `TENCENT_ASR_SECRET_KEY` |
 | Soniox | `stt-async-v6` | `SONIOX_API_KEY` |
-| StepAudio 阶跃星辰 | `stepaudio-2.5-asr` | `STEPFUN_API_KEY` |
-| Zhipu 智谱 | `glm-asr-2512` | `ZHIPU_API_KEY` |
+| 阶跃星辰 | `stepaudio-2.5-asr` | `STEPFUN_API_KEY` |
+| 智谱 GLM | `glm-asr-2512` | `ZHIPU_API_KEY` |
 | Cohere | `cohere-transcribe-03-2026` | `COHERE_API_KEY` |
 
-Every provider accepts a custom base URL (for proxies and regional endpoints) and its documented
-optional knobs (model, language hints, prompt/hotwords, ITN, …). Keys entered in the settings page
-are stored in `$DSH_HOME/better-voice-input/config.json` (mode `0600`) and are only shown masked;
-environment variables act as a read-only fallback.
+所有服务都支持自定义 base URL（代理、区域端点），以及各家文档化的 model、语言提示、热词等选项。
 
-### Local (7)
+## 本地模型
 
-All local models use [sherpa-onnx](https://github.com/k2-fsa/sherpa-onnx) through `sherpa-onnx-node`
-(a regular npm dependency — nothing to compile). Models are downloaded on demand into
-`$DSH_HOME/better-voice-input/models`, verified with SHA-256 file by file, and run in a child
-process so a crash never takes the Harness down.
-
-| Family | Languages | Variants |
+| 系列 | 语言 | 变体 |
 | --- | --- | --- |
-| SenseVoice | auto, zh, en, ja, ko, yue | small int8 / small full |
-| FunASR Nano | auto, zh, en | nano int8 / multilingual int8 |
-| Qwen3-ASR | auto, zh, en, and more | 0.6B int8 / 1.7B int8 |
+| SenseVoice | auto、zh、en、ja、ko、yue | small int8 / small full |
+| FunASR Nano | auto、zh、en | nano int8 / 多语 int8 |
+| Qwen3-ASR | auto、zh、en 等 | 0.6B int8 / 1.7B int8 |
 | Parakeet | en | 0.6B v2 int8 / v3 int8 |
 | GigaAM | ru | v3 Russian |
-| FireRedASR | zh, en | FireRedASR2 CTC int8 |
-| X-ASR | zh, en | streaming 480 ms zh-en |
+| FireRedASR | zh、en | FireRedASR2 CTC int8 |
+| X-ASR | zh、en | 流式 480 ms |
 
-The settings page links each model's upstream license and shows the download size before you
-commit to it.
+模型首次使用时下载到本机并逐文件校验，设置页会给出下载体积与上游许可证链接。
 
-## Requirements
-
-- DeepSeek Harness **>= 0.2.2-rc.5 < 0.3.0**, Node.js **>= 20.19**.
-- The official **Voice input** bundle (`@deepseek-ai/dsh-experimental-voice-input-bundle`) enabled —
-  it provides the speech-to-text registry this bundle extends. Its own UI is optional: this bundle
-  talks to the registry through its own host service.
-- A browser with `getUserMedia` (the DSH Web GUI) for the hold-to-talk component.
-- Local models need disk space (a few hundred MB to ~2 GB depending on the variant) and a CPU;
-  no GPU is required.
-
-## Install
+## 安装
 
 ```sh
-# from npm
 dsh plugin --profile <profile> add @ds-hu/dsh-better-voice-input
-
-# or straight from the repository
-dsh plugin --profile <profile> add github:ds-hu/dsh-better-voice-input
 ```
 
-Then add the bundle to that profile's `dsh.profile.bundles` and restart `dsh web`:
+把 bundle 加入该 profile 的 `dsh.profile.bundles`，重启 `dsh web`：
 
 ```json
 { "dsh": { "profile": { "bundles": ["…", "@ds-hu/dsh-better-voice-input"] } } }
 ```
 
-The four rows appear in **Plugins**. Keep the official Voice input bundle enabled; enable
-**Better voice input**. Open its detail page → **设置** to pick a speech service, store API keys,
-download a local model and choose the release behavior.
+保持官方**语音输入** bundle 启用（本插件扩展它的语音识别注册表），再启用**更好的语音输入**。
+官方的麦克风按钮可以关闭，两者的录音入口互不影响。
 
-## Use
+## 环境要求
 
-1. Pick a speech service in the settings page (cloud provider or a downloaded local model).
-2. Put the caret where the text should go, then **press and hold the composer**.
-3. Speak. The overlay turns red as soon as you slide up past the cancel distance; release there to
-   discard. Release anywhere else to transcribe.
-4. By default the transcript is **inserted into the draft** at the caret. Change *release action*
-   to **send** in the settings page if you want release to submit the message directly.
+- DeepSeek Harness **>= 0.2.2-rc.5 < 0.3.0**，Node.js **>= 20.19**。
+- 使用按住说话需要支持 `getUserMedia` 的浏览器（DSH Web GUI）。
+- 本地模型需要磁盘空间（视变体约几百 MB 到 2 GB）与 CPU，无需 GPU。
 
-Also works with a mouse: hold the left button on the composer instead of tapping. Escape cancels a
-recording; a hidden browser tab cancels it too, so a background capture can never keep the
-microphone open.
+## 隐私
 
-## Privacy
+语音只会发送到你选中的服务：你配置的云端接口，或本地模型（完全在本机）。插件没有遥测，也没有
+第三方中转。API Key 保存在本机配置文件（权限 `0600`），浏览器只看到掩码。本地模型从 sherpa-onnx
+上游仓库下载，并按固定摘要校验。
 
-- Speech audio goes **only** to the service you selected: a cloud vendor endpoint you configured,
-  or your own machine for local models. The plugin has no telemetry and no third-party relay.
-- API keys never leave the host: the browser sees a masked form (`sk-…4f2a`) and writes new values
-  through a same-origin, authenticated route; keys are stored with `0600` permissions.
-- Local model downloads come from the upstream sherpa-onnx model repositories over HTTPS and are
-  verified against pinned SHA-256 digests.
+## 文档
 
-## Design and development
+- [架构说明](docs/ARCHITECTURE.md)（技术路线、组件边界、HTTP 接口）
+- [模块契约](docs/CONTRACTS.md)
+- [NOTICE](NOTICE)：第三方归属与模型许可证
 
-- The design of record is [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md); module contracts live in
-  [docs/CONTRACTS.md](docs/CONTRACTS.md).
-- Verification is **CI-first**: the repository is developed against
-  [GitHub Actions](.github/workflows/ci.yml) (lint + `node --test` on Node 20 and 22) and is
-  published from tags with [release.yml](.github/workflows/release.yml). No local build step is
-  involved — packages are plain ESM JavaScript and browser entries are hand-written lazy-CJS
-  modules.
-- Repository layout:
+## 许可证
 
-```
-cordis.patch.yml        four Loader rows for this bundle
-packages/core           shared library: config store, WAV, HTTP, provider factory, catalogs
-packages/cloud          14 cloud providers
-packages/local          7 local sherpa-onnx providers
-packages/service        config store + HTTP API + settings page
-packages/input          hold-to-talk composer component
-docs/                   architecture, contracts, detail pages, artwork
-test/                   node:test suites (also exercises the browser entries in a vm)
-```
-
-## License
-
-MIT. Third-party attribution is in [NOTICE](NOTICE). Local model licenses are linked from the
-settings page and belong to their upstream authors.
+MIT。
