@@ -166,7 +166,7 @@ function mergeHeaders(defaults, provided) {
         : Array.isArray(provided)
           ? provided
           : Object.entries(/** @type {Record<string, string>} */ (provided))
-    for (const [key, value] of source) merged.set(key.toLowerCase(), [key, String(value)])
+    for (const [key, value] of source) merged.set(key.toLowerCase(), [String(key).toLowerCase(), String(value)])
   }
   return Object.fromEntries([...merged.values()])
 }

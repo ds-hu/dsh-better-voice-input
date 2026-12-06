@@ -134,7 +134,8 @@ test('parseWav accepts extra chunks and word-aligned padding', () => {
   bytes.set(dataChunk, 48) // 44 + 3 + 1 pad byte
   writeInt(bytes, 4, bytes.byteLength - 8, 4)
   const parsed = parseWav(bytes)
-  assert.equal(parsed.dataOffset, 52)
+  // 36-byte prefix + LIST header/body/pad (4 + 3 + 1) => the data chunk starts at 44 + 4 = 48.
+  assert.equal(parsed.dataOffset, 56)
   assert.equal(parsed.dataBytes, 8)
 })
 
