@@ -12,6 +12,9 @@ Node 22, then verifies the exact file list each package would publish
 publishing.
 
 - Latest green run on `main`: see the [CI runs](https://github.com/ds-hu/dsh-better-voice-input/actions/workflows/ci.yml).
+- v0.3.0 pre-merge run on the feature branch:
+  [47636376413](https://github.com/ds-hu/dsh-better-voice-input/actions/runs/47636376413) —
+  406 tests on Node 20 and 22 (eslint clean, every package tarball verified at 0.3.0).
 - Test suites: core config store / WAV / HTTP / cloud provider factory, 14 cloud wire-format
   adapters against recorded responses, six cloud realtime frame codecs plus the shared session
   lifecycle (fake transport) and the `ws` seam against loopback servers, service API, streaming
@@ -21,6 +24,36 @@ publishing.
   keyboard shortcut, live streaming client, fly-to-composer animation degradation, tabbed
   mobile settings page), plus a cross-component test that holds the 21-provider, seven-streaming-
   family, release-order and documentation contracts together.
+
+## Cloud realtime streaming (v0.3)
+
+No vendor account is part of this repository, so CI cannot open a real vendor websocket. The
+realtime channels are verified in two layers instead:
+
+1. **Protocol codecs** (`test/cloud-stream-elevenlabs|soniox|dashscope|openai|volc|tencent.test.mjs`)
+   instantiate each vendor module with a captured `emit`, assert the exact URL/auth/query strings,
+   handshake frame bytes (including Volcengine's gzip binary framing), audio encodings
+   (base64/binary/resampled 24 kHz), server-frame parsing (partials, finals, error mapping) and the
+   exact commit/finalize frames.
+2. **Lifecycle and transport** (`test/cloud-streaming.test.mjs`, `test/cloud-stream-socket.test.mjs`)
+   drive the shared session with a fake transport (credentials, language checks, handshake failure,
+   early close, cancel, finish deadline, late sends) and the `ws` seam against loopback servers
+   (text/binary frames, 401 upgrade, handshake timeout, one close callback).
+
+A live manual check per vendor is still the acceptance test. With a real key configured in
+**Plugins → 更好的语音输入 → 设置 → 服务**, hold the composer and confirm:
+
+| Vendor | What to check |
+| --- | --- |
+| ElevenLabs | live draft appears while speaking; release inserts the committed transcript; wrong key shows an error and the take is still retranscribed via batch |
+| Soniox | live draft + final agree; a custom `baseURL` proxy reaches `<proxy>/transcribe-websocket` |
+| DashScope | `qwen3-asr-flash-realtime` streaming model; preview keeps earlier utterances across pauses |
+| OpenAI Realtime | official host uses 24 kHz internally (no config needed); a keyless compatible gateway also streams or falls back cleanly |
+| Volcengine | `streamResourceId` resource id accepted; binary frames produce incremental text |
+| Tencent | `engineType` (`16k_zh`) accepted; signed URL connects; `final:1` text inserted on release |
+
+Falling back is not an error: if a live session fails at any step (handshake, vendor error,
+15 s finish deadline), the input component transcribes the same recording through the batch path.
 
 ## Local models — real download and inference
 
