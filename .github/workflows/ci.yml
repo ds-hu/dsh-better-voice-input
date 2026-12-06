@@ -27,5 +27,10 @@ jobs:
       - run: npm ci
       - name: Debug config load
         run: |
-          node -e "import(process.cwd() + '/eslint.config.js').then(() => console.log('CONFIG_OK'), (error) => { console.error('CONFIG_FAIL'); console.error(error); process.exit(1) })"
+          node --version
+          ls -la eslint.config.js
+          node -e "import('@eslint/js').then((m) => console.log('JS_OK', typeof m.default?.configs?.recommended), (e) => console.error('JS_FAIL', e.message))"
+          node -e "import('eslint/config').then((m) => console.log('CONFIG_API_OK', typeof m.defineConfig), (e) => console.error('CONFIG_API_FAIL', e.message))"
+          node -e "import('globals').then((m) => console.log('GLOBALS_OK', typeof m.default?.nodeBuiltin), (e) => console.error('GLOBALS_FAIL', e.message))"
+          node -e "import(process.cwd() + '/eslint.config.js').then(() => console.log('CONFIG_OK'), (error) => { console.error('CONFIG_FAIL', error); process.exit(1) })"
       - run: npm run check
