@@ -11,6 +11,8 @@ import { fileURLToPath } from 'node:url'
 
 import { CLOUD_CATALOG } from '../packages/core/lib/catalog/cloud.js'
 import { LOCAL_MODELS } from '../packages/core/lib/catalog/local.js'
+import { ROUTES } from '../packages/service/lib/api.js'
+import { defaultPreferences } from '../packages/core/lib/config-store.js'
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '..')
 const read = (path) => readFileSync(join(root, path), 'utf8')
@@ -91,6 +93,7 @@ test('the manual local smoke test covers the real download/inference path', () =
   const script = read('scripts/smoke-local-models.mjs')
   assert.match(script, /provider\.preparation\.prepare/)
   assert.match(script, /provider\.transcribe/)
+  assert.match(script, /bviStreaming/, 'the same smoke run must exercise the real streaming path')
   for (const family of LOCAL_MODELS.map((record) => record.family ?? record.id.replace(LOCAL_PROVIDER_PREFIX, ''))) {
     assert.ok(script.includes('family') || workflow.includes(family), family)
   }
@@ -127,6 +130,86 @@ test('README stays bilingual, feature-first and linked to the technical docs', (
     assert.ok(files.includes(file) || existsSync(join(root, file.replace('*', 'zh'))), file)
   }
   assert.ok(!files.includes('README.zh-CN.md'), 'the removed duplicate README must not be published')
+})
+
+test('every package ships one 0.2 version and the bundle depends on exactly those versions', () => {
+  const version = bundle.version
+  assert.match(version, /^\d+\.\d+\.\d+$/)
+  for (const dir of ['packages/core', 'packages/service', 'packages/cloud', 'packages/local', 'packages/input']) {
+    assert.equal(readJson(dir + '/package.json').version, version, dir)
+  }
+  for (const [name, range] of Object.entries(bundle.dependencies ?? {})) {
+    if (name.startsWith('@ds-hu/dsh-bvi-')) assert.equal(range, version, name)
+  }
+})
+
+test('v0.2 marks exactly one streaming family and one optional-key OpenAI-compatible entry', () => {
+  const streaming = LOCAL_MODELS.filter((record) => record.streaming === true)
+  assert.deepEqual(streaming.map((record) => record.family), ['x-asr'], 'only the native online recognizer streams')
+  for (const record of LOCAL_MODELS) assert.equal(typeof record.streaming, 'boolean', record.id)
+  const openai = CLOUD_CATALOG.find((record) => record.vendor === 'openai')
+  assert.ok(openai, 'the OpenAI-compatible entry must exist')
+  assert.match(openai.name.zh, /兼容/)
+  const apiKey = openai.fields.find((field) => field.key === 'apiKey')
+  assert.ok(apiKey, 'the OpenAI entry keeps an API-key field')
+  assert.notEqual(apiKey.required, true, 'the OpenAI-compatible key must stay optional')
+  for (const record of CLOUD_CATALOG) {
+    if (record.vendor === 'openai' || record.vendor === 'volc') continue
+    assert.ok(record.fields.some((field) => field.required === true), `${record.id} keeps required credentials`)
+  }
+})
+
+test('v0.2 preferences default to live text on and a disabled Ctrl+Shift+Space shortcut', () => {
+  const preferences = defaultPreferences()
+  assert.equal(preferences.streaming, true)
+  assert.deepEqual(preferences.shortcut, { enabled: false, code: 'Space', ctrl: true, alt: false, shift: true, meta: false })
+})
+
+test('the service contract exposes eleven exact routes, four of them streaming', () => {
+  assert.equal(Object.keys(ROUTES).length, 11)
+  for (const route of [ROUTES.streamStart, ROUTES.streamChunk, ROUTES.streamFinish, ROUTES.streamCancel]) {
+    assert.match(route, /^\/api\/better-voice-input\/stream\/(start|chunk|finish|cancel)$/)
+    assert.match(read('packages/service/lib/index.js'), new RegExp(route.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')))
+  }
+  const input = read('packages/input/lib/client.js')
+  assert.match(input, /preferences\.streaming/)
+  assert.match(input, /shouldStartPointerHold/)
+  assert.match(input, /bvi-flight/)
+  const serviceClient = read('packages/service/lib/client.js')
+  assert.match(serviceClient, /bvi-md-list/)
+  assert.match(serviceClient, /shortcut/)
+})
+
+test('the OpenAI-compatible smoke workflow proves the keyless self-hosted path in CI', () => {
+  const workflow = read('.github/workflows/openai-compat-smoke.yml')
+  assert.match(workflow, /workflow_dispatch/)
+  assert.match(workflow, /scripts\/smoke-openai-compat\.mjs/)
+  assert.ok(existsSync(join(root, 'scripts/smoke-openai-compat.mjs')))
+  const script = read('scripts/smoke-openai-compat.mjs')
+  assert.match(script, /bvi-cloud-openai/)
+  assert.match(script, /authorization/i, 'the smoke must assert the Authorization header stays off the wire')
+})
+
+test('documentation and READMEs describe the v0.2 streaming, shortcut and settings work', () => {
+  const architecture = read('docs/ARCHITECTURE.md')
+  const contracts = read('docs/CONTRACTS.md')
+  const verification = read('docs/VERIFICATION.md')
+  for (const pattern of [/bviStreaming/, /\/stream\/start/, /shortcut/, /master-detail|先选模型/]) {
+    assert.match(contracts, pattern)
+  }
+  for (const pattern of [/streaming/, /flight|飞入/, /shortcut|快捷键/, /master-detail|先选模型/]) {
+    assert.match(architecture, pattern)
+  }
+  assert.match(verification, /openai-compat-smoke/)
+  assert.match(verification, /47623932598/)
+  assert.match(verification, /47624239963/)
+  const zh = read('README.md')
+  const en = read('README.en.md')
+  assert.match(zh, /流式/)
+  assert.match(zh, /快捷键/)
+  assert.match(zh, /预览|preview-settings/)
+  assert.match(en, /streaming/i)
+  assert.match(en, /shortcut/i)
 })
 
 test('every row has artwork and no source file depends on a local machine path', () => {

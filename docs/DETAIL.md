@@ -15,7 +15,9 @@ The official bundle ships one host-local model. This bundle registers **21 servi
 - **14 cloud providers** — SiliconFlow, Volcengine, ElevenLabs, OpenAI, OpenRouter, DashScope,
   DeepSeek, Gemini, Xiaomi MiMo, Tencent Cloud, Soniox, StepAudio, Zhipu and Cohere. Each has its
   own form for API key, base URL, model and vendor options; environment variables work as a
-  read-only fallback.
+  read-only fallback. The OpenAI entry doubles as an **OpenAI-compatible** endpoint (any base URL
+  and model name, and an empty API key), so a self-hosted model exposed through
+  `/v1/audio/transcriptions` can be selected directly.
 - **7 local model families** — SenseVoice, FunASR Nano, Qwen3-ASR, Parakeet, GigaAM, FireRedASR
   and X-ASR, each with selectable variants. They run on this machine through `sherpa-onnx-node`,
   downloaded on first use into `$DSH_HOME/better-voice-input/models` and verified file by file
@@ -34,19 +36,36 @@ The official voice UI is click-to-record. This bundle reproduces the DeepSeek Ap
 - **Slide up to cancel.** The overlay turns from blue to red once you pass the cancel distance;
   release there to discard the recording. Release anywhere else to transcribe. A small dead band
   prevents accidental cancel/send toggling.
+- **Live streaming text.** With a streaming model (local X-ASR) the cumulative transcript appears
+  above the overlay while you speak, then a smooth fly-to-composer animation moves the final line
+  into the input. The live display can be turned off in settings; providers without streaming keep
+  the batch behavior. Requires `AudioWorklet`; the plugin quietly falls back to whole-recording
+  recognition otherwise.
 - **Release behavior is yours.** By default the transcript is inserted into the draft at the
   caret; a setting switches release to *send*.
 - **The composer hint reads “发消息或按住说话”** when the draft is empty, and the overlay wording
   follows the release behavior (“松手插入，上滑取消” / “松手发送，上滑取消”).
+- **Keyboard shortcut.** Record a hold-to-talk combination (for example `Ctrl+Shift+Space`) in the
+  settings and hold it from the conversation; releasing inserts, `Escape` cancels. It never fires
+  while the focus is in another form, so settings inputs keep typing normally.
+- **No keyboard fight on phones.** On touch devices the hold does not start while the caret is in
+  the input box and the virtual keyboard is open — previously that pushed the keyboard away and
+  shifted the overlay. Dismiss the keyboard and hold to dictate.
 - Escape, a hidden tab or a lost focus cancels the recording — the microphone never stays open in
   the background.
+
+The settings page is master-detail: pick a cloud service or a local model first, and only that
+entry's form appears, so a phone never flattens every field into one long scroll. The interaction
+section decides release behavior, hold delay, cancel distance, the composer hint and live text;
+the shortcut section records the keyboard combination.
 
 Component: **更好的语音输入**.
 
 ## Requirements
 
-DeepSeek Harness **>= 0.2.2-rc.5 < 0.3.0** and Node.js **>= 20.19**. The official **Voice input**
-bundle must stay enabled — it provides the speech-to-text registry this bundle extends; its own
+DeepSeek Harness **>= 0.2.2-rc.5 < 0.3.0** and Node.js **>= 20.19**. Live streaming needs
+`AudioWorklet` (falls back to batch recognition otherwise); a plain `getUserMedia` browser is
+enough for hold-to-talk. The official **Voice input** bundle must stay enabled — it provides the speech-to-text registry this bundle extends; its own
 mic UI may be disabled. Cloud providers need the vendor's API key; local models need disk space
 and a CPU (no GPU required).
 

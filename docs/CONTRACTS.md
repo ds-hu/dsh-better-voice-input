@@ -1,4 +1,4 @@
-# Module contracts (v0.1)
+# Module contracts (v0.2)
 
 Implementation contract between the five packages. Names are exact: the same identifiers are
 imported across packages and asserted by tests. Plain ESM, JSDoc only.
@@ -63,6 +63,8 @@ One JSON document per data root (`<dataRoot>/config.json`):
   cannot be a bare modifier (`ShiftLeft`, `ControlRight`, …). A shortcut must carry at least one
   of `ctrl`/`alt`/`meta`, or be a function key (`F1`–`F12`), so a plain letter/space can never
   hijack typing. `holdDelayMs` is the hold duration for both pointer and keyboard triggers.
+  A partial `shortcut` patch is merged over the current value (for example `{ enabled: true }`
+  toggles the stored combination); unknown keys are dropped and an invalid result throws.
 - `maskSecret(value)` — `''` for an empty value, `'…'` for short ones, otherwise
   `first3…last4`; never returns the full value.
 
@@ -204,7 +206,7 @@ input bundle is disabled.
 `apply(ctx, config)` resolves the data root (`config.dataRoot`, else
 `ctx.get('dshHomePath')('better-voice-input')`; both go through `resolveDataRoot`), loads the two
 catalogs tolerantly (`import.meta.resolve` + `existsSync`; a missing component package means an
-empty list, a present-but-broken catalog rejects the row), then registers **seven exact Fetch
+empty list, a present-but-broken catalog rejects the row), then registers **eleven exact Fetch
 routes** with `ctx.connection.fetch.register({ path, methods, requestBody: 'buffered', fetch })`
 inside `ctx.effect`. The Connection layer owns the Host/Origin fence and browser authentication
 (the owner Peer), so the handlers contain no hand-written same-origin check.
@@ -226,8 +228,13 @@ inside `ctx.effect`. The Connection layer owns the Host/Origin fence and browser
 Body limits: JSON mutations 64 KiB (`MAX_JSON_BODY_BYTES`), transcribe 8 MiB
 (`MAX_TRANSCRIBE_BODY_BYTES`), audio then capped by `limits.maxAudioBytes` after the WAV header is
 checked; streaming chunks are capped at 1 MiB each and the session total at
-`limits.maxAudioBytes`. `/transcribe` also accepts the JSON compatibility form `{ audioBase64,
-language?, providerId? }` for tests and non-browser callers.
+`limits.maxAudioBytes`. A `/stream/chunk` body must be `application/octet-stream`
+(`unsupported-media-type`, 415), non-empty (`stream-chunk-empty`, 400), even-length PCM16
+(`invalid-body`, 400) and within the caps (`body-too-large`, 413). Unknown or idle-expired
+session ids answer `stream-unknown` (404); a fifth concurrent session answers `stream-limit`
+(429); a provider without `bviStreaming` answers `streaming-unavailable` (409); a provider handle
+that misbehaves during start answers `streaming-failed` (502). `/transcribe` also accepts the JSON
+compatibility form `{ audioBase64, language?, providerId? }` for tests and non-browser callers.
 
 Streaming sessions live in the service's `api` closure (never in the browser): at most four
 concurrent sessions, 120 s idle TTL with a `.unref()`ed timer, one provider handle each; `finish`,
@@ -236,8 +243,8 @@ session when the plugin unloads. Session ids come from `crypto.randomUUID()`.
 
 Success is HTTP 2xx with `{ ok: true, ... }`; failure is a non-2xx with
 `{ ok: false, code, message }`, where the code is stable (`audio-*`, `provider-*`,
-`invalid-*`, `config-error`, `dependency-missing`, `unknown-provider`, `body-too-large`,
-`unsupported-media-type`, `cancelled`, `internal`, …).
+`invalid-*`, `stream-*`, `config-error`, `dependency-missing`, `unknown-provider`,
+`body-too-large`, `unsupported-media-type`, `cancelled`, `internal`, …).
 
 `GET /state` document (frozen; the settings page and the input component rely on it):
 
@@ -276,7 +283,8 @@ uses the same normalization for the local provider's official preparation state
 
 `lib/api.js` is the testable half: `createApi({ store, catalogs, getSpeech, env, logger, limits })`
 returns `state`, `saveConfig`, `select`, `prepare`, `cancelPreparation`, `transcribe`,
-`savePreferences`, `startStream`, `pushStream`, `finishStream`, `cancelStream` and `dispose`; `toErrorPayload(error)` maps `ApiError` / `WavError` / `ProviderError` /
+`savePreferences`, `startStream`, `pushStream`, `finishStream`, `cancelStream` and `dispose`
+(plus an optional `sessionIdleTimeoutMs` test seam, default 120 s); `toErrorPayload(error)` maps `ApiError` / `WavError` / `ProviderError` /
 `ConfigError` / aborts to the HTTP status and envelope above. `lib/store.js` wraps the data root
 in `read()`/`update()`.
 
@@ -295,11 +303,12 @@ ctx.slots.inject('plugins.bundle.config', () =>
 
 The owner passes `{ view: 'summary' | 'page' }` and no `form`, so the page draws its own form and
 persists through the HTTP API above (`GET /state` once on open, then polls every 1.5 s while a
-local model is preparing). Sections: dependency status, default provider/language, cloud vendor
-cards (write-only + masked secrets, env fallback hint, docs link), local model cards (variant,
-download/cancel/progress, estimate), composer preferences (`releaseAction`, `holdDelayMs`,
-`cancelDistancePx`, `composerHint`, first-run hint reset) and a notes card. The summary view shows
-the configured cloud/local counts.
+local model is preparing). Sections: dependency status, default provider/language, the
+**master-detail** cloud and local lists (only the selected entry renders its card: write-only +
+masked secrets, env fallback hint, docs link; variant, download/cancel/progress, estimate),
+composer preferences (`releaseAction`, `holdDelayMs`, `cancelDistancePx`, `composerHint`,
+`streaming`, first-run hint reset), the keyboard-shortcut recorder and a notes card. The summary
+view shows the configured cloud/local counts.
 
 ## `@ds-hu/dsh-bvi-input` (client)
 
@@ -373,7 +382,9 @@ cancelStream` and measures `inferenceSeconds` on the parent side.
   overlapping requests); overlay shows `partial` live above the waveform.
 - Release: `POST /stream/finish` → final text → flight animation → `insertText`/`setDraft` as in
   the batch path (`send` action and the conflict fallbacks are shared). Slide-up cancel and
-  Escape call `POST /stream/cancel` and insert nothing.
+  Escape call `POST /stream/cancel` and insert nothing. If open/chunk fails mid-recording the
+  relay is abandoned and the take is transcribed as one WAV from the buffered PCM at release
+  (the overlay tells the user), so a relay fault never loses the recording.
 - Keyboard shortcut: a configured `code`+modifier combination starts the same hold flow; keyup
   releases, Escape cancels. It only fires while the composer exists and focus is not inside a
   different input/textarea (so settings forms keep typing normally).
@@ -388,14 +399,18 @@ Cloud and local sections are **master-detail**: a compact list of providers/mode
 configured/install badge, chevron) and only the selected entry renders its detail card (fields,
 env hint, docs, save; variant, estimate, download/cancel/progress). Selecting a row is local
 component state; the first selection defaults to the current `selection.providerId` (cloud) and
-the first model (local). No API change is needed for this layout.
+the first installed local model (local); an empty catalog shows a hint instead of a card. The
+summary view stays a flat two-line overview. No API change is needed for this layout.
 
 ### OpenAI-compatible endpoints and optional credentials
 
 `bvi-cloud-openai` is the OpenAI **and** OpenAI-compatible entry: `baseURL` and `model` are
 editable and `apiKey` is optional, so a self-hosted gateway (for example an X-ASR model exposed
 through an OpenAI-compatible `/v1/audio/transcriptions` server) works with an empty key. The
-adapter omits the `Authorization` header when the key is empty. CI proves this end-to-end with
+adapter omits the `Authorization` header when the key is empty. In `/state`, `configured` means
+"every required field is filled" for vendors with required fields; a vendor with no required
+field (OpenAI-compatible) is configured once any effective value exists, so a key-less
+self-hosted setup is not reported as unconfigured. CI proves this end-to-end with
 the `openai-compat-smoke` workflow: it downloads the pinned X-ASR model, serves it through a
 local OpenAI-compatible endpoint, runs the real cloud adapter with `apiKey: ''`, and asserts the
 transcript (and that no authorization header was sent).
