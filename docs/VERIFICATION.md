@@ -67,6 +67,19 @@ through the real `bvi-cloud-openai` adapter.
 | --- | --- | --- |
 | OpenAI-compatible, keyless | [47626933281](https://github.com/ds-hu/dsh-better-voice-input/actions/runs/47626933281) | cloud transcript equals the local model output (“开放时间早上九点至下午五点”); server logged `authorization=none`; exactly one request, WAV bytes forwarded unchanged |
 
+## Release v0.2.0
+
+The tag `v0.2.0` ran `.github/workflows/release.yml` on the exact tagged tree:
+quality gate (Node 22) → publish-file verification → publish all six packages with
+`--provenance` → poll the registry until every package resolves → create the GitHub release.
+
+| Check | Run | Result |
+| --- | --- | --- |
+| Release pipeline | [47627124896](https://github.com/ds-hu/dsh-better-voice-input/actions/runs/47627124896) | success: `@ds-hu/dsh-bvi-{core,service,cloud,local,input}` and `@ds-hu/dsh-better-voice-input` all published and visible at `0.2.0` with SLSA provenance |
+
+The GitHub release is
+[v0.2.0](https://github.com/ds-hu/dsh-better-voice-input/releases/tag/v0.2.0).
+
 ## What is not verified end-to-end
 
 - **Cloud vendors** are implemented against their public HTTP APIs but were not called with real
