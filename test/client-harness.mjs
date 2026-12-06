@@ -421,10 +421,10 @@ export function createDocumentStub() {
     head,
     createElement: createElementStub,
     /**
-     * @param {string} selector - only the style tags are ever queried by the test
+     * @param {string} _selector - only the style tags are ever queried by the test
      * @returns {any[]} matching appended nodes.
      */
-    querySelectorAll(selector) {
+    querySelectorAll(_selector) {
       return head.children.filter((node) => node.tagName === 'STYLE')
     },
   }

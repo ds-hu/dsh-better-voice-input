@@ -184,7 +184,7 @@ test('an execute descriptor owns the whole flow and its result is normalized', a
     descriptor({
       buildRequest: undefined,
       parseResponse: undefined,
-      async execute({ settings, wav, language, signal, fetchImpl: transport }) {
+      async execute({ settings, language, signal, fetchImpl: transport }) {
         calls.push({ settings, language, hasSignal: signal instanceof AbortSignal, transportIsFetch: transport === fetchImpl })
         return { text: 'multi-step', audioSeconds: 2.5, inferenceSeconds: 1.5 }
       },
