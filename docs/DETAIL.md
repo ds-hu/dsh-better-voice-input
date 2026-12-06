@@ -54,10 +54,12 @@ The official voice UI is click-to-record. This bundle reproduces the DeepSeek Ap
 - Escape, a hidden tab or a lost focus cancels the recording — the microphone never stays open in
   the background.
 
-The settings page is master-detail: pick a cloud service or a local model first, and only that
-entry's form appears, so a phone never flattens every field into one long scroll. The interaction
-section decides release behavior, hold delay, cancel distance, the composer hint and live text;
-the shortcut section records the keyboard combination.
+The settings page is split into three tabs — Services, Models and Interaction — with the
+dependency status and tab bar always within reach. Cloud services and local models stay
+master-detail: pick an entry first, and only that entry's form expands in place, so a phone never
+flattens every field into one long scroll. The interaction section decides release behavior, hold
+delay, cancel distance, the composer hint and live text; the shortcut section records the keyboard
+combination.
 
 Component: **更好的语音输入**.
 
