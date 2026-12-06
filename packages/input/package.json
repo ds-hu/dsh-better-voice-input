@@ -1,0 +1,49 @@
+{
+  "name": "@ds-hu/dsh-bvi-input",
+  "version": "0.1.0",
+  "description": "Better voice input: long-press the composer to talk (one hold detection for desktop and touch), a DeepSeek-App-style full-screen recording overlay — slide up to cancel, release to insert or send.",
+  "type": "module",
+  "main": "lib/index.js",
+  "exports": {
+    ".": "./lib/index.js",
+    "./client": "./lib/client.js",
+    "./locale/*.json": "./locale/*.json",
+    "./icon": "./icon.svg",
+    "./package.json": "./package.json"
+  },
+  "icon": "./icon.svg",
+  "peerDependencies": {
+    "@deepseek-ai/cordis": "^4.0.2"
+  },
+  "peerDependenciesMeta": {
+    "@deepseek-ai/cordis": {
+      "optional": true
+    }
+  },
+  "engines": {
+    "node": ">=20.19.0",
+    "dsh": ">=0.2.2-rc.5 <0.3.0"
+  },
+  "dsh": {
+    "client": {
+      "platform": "web",
+      "inject": [
+        "@deepseek-ai/dsh-client-ui-conversation",
+        "@deepseek-ai/dsh-client-locale"
+      ]
+    }
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/ds-hu/dsh-better-voice-input.git",
+    "directory": "packages/input"
+  },
+  "license": "MIT",
+  "files": [
+    "lib",
+    "locale/*.json",
+    "icon.svg",
+    "LICENSE",
+    "NOTICE"
+  ]
+}

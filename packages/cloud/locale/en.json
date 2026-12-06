@@ -1,0 +1,6 @@
+{
+  "meta": {
+    "title": "More speech models · cloud",
+    "description": "Registers 14 cloud speech-recognition providers into the official speech-to-text service: OpenAI, Volcengine, DashScope, Tencent, Zhipu, SiliconFlow, ElevenLabs, Gemini, Soniox, StepAudio, Cohere, OpenRouter, MiMo and DeepSeek."
+  }
+}

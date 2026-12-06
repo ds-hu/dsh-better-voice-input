@@ -1,0 +1,6 @@
+{
+  "meta": {
+    "title": "Speech service and settings",
+    "description": "Stores each provider's API key and endpoint, relays model selection and download preparation, answers the browser's transcription requests, and renders this plugin's settings page in Plugins."
+  }
+}

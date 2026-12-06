@@ -1,0 +1,79 @@
+{
+  "name": "@ds-hu/dsh-better-voice-input",
+  "version": "0.1.0",
+  "description": "Better voice input for the DeepSeek Harness Web GUI: 21 speech-recognition models on the official experimental speech-to-text seam (14 cloud APIs + 7 downloadable sherpa-onnx local models) and a DeepSeek-App-style hold-to-talk composer — long-press to talk, release to insert, slide up to cancel.",
+  "type": "module",
+  "publishConfig": {
+    "access": "public"
+  },
+  "main": "lib/index.js",
+  "workspaces": [
+    "packages/*"
+  ],
+  "exports": {
+    ".": "./lib/index.js",
+    "./locale/*.json": "./locale/*.json",
+    "./icon": "./icon.svg",
+    "./package.json": "./package.json"
+  },
+  "icon": "./icon.svg",
+  "dsh": {
+    "bundle": {
+      "patch": "./cordis.patch.yml"
+    }
+  },
+  "engines": {
+    "node": ">=20.19.0",
+    "dsh": ">=0.2.2-rc.5 <0.3.0"
+  },
+  "dependencies": {
+    "@ds-hu/dsh-bvi-core": "0.1.0",
+    "@ds-hu/dsh-bvi-service": "0.1.0",
+    "@ds-hu/dsh-bvi-cloud": "0.1.0",
+    "@ds-hu/dsh-bvi-local": "0.1.0",
+    "@ds-hu/dsh-bvi-input": "0.1.0"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/ds-hu/dsh-better-voice-input.git"
+  },
+  "homepage": "https://github.com/ds-hu/dsh-better-voice-input#readme",
+  "bugs": {
+    "url": "https://github.com/ds-hu/dsh-better-voice-input/issues"
+  },
+  "keywords": [
+    "deepseek-harness",
+    "dsh",
+    "dsh-plugin",
+    "dsh-bundle",
+    "cordis",
+    "voice-input",
+    "speech-to-text",
+    "asr",
+    "sensevoice",
+    "sherpa-onnx"
+  ],
+  "license": "MIT",
+  "files": [
+    "lib/index.js",
+    "cordis.patch.yml",
+    "locale/*.json",
+    "docs",
+    "icon.svg",
+    "README.md",
+    "README.zh-CN.md",
+    "LICENSE",
+    "NOTICE"
+  ],
+  "scripts": {
+    "lint": "eslint .",
+    "test": "node --test test",
+    "check": "npm run lint && npm test"
+  },
+  "devDependencies": {
+    "@eslint/js": "^9.36.0",
+    "eslint": "^9.36.0",
+    "globals": "^16.4.0",
+    "js-yaml": "^4.1.0"
+  }
+}

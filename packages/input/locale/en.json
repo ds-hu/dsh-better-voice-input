@@ -1,0 +1,6 @@
+{
+  "meta": {
+    "title": "Better voice input",
+    "description": "Long-press the composer to talk: the same hold detection on desktop and touch, a full-screen DeepSeek-App-style recording overlay with a live waveform, slide up to cancel, release to insert the transcript or send it."
+  }
+}

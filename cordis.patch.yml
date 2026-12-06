@@ -1,0 +1,34 @@
+# The @ds-hu/dsh-better-voice-input bundle patch: four independently switchable components.
+#
+# Component rows (each one is a switch on the bundle's page in the Plugins panel):
+#   bvi-service  shared service + settings page: provider config store, same-origin API,
+#                provider catalog / selection / preparation relay, preferences
+#   bvi-cloud    more speech models · cloud: 14 cloud ASR providers registered into ctx.speechToText
+#   bvi-local    more speech models · local: 7 downloadable sherpa-onnx models on the same seam
+#   bvi-input    better voice input: DeepSeek-App-style hold-to-talk composer interaction
+#
+# Dependency: this bundle EXTENDS the official experimental voice input bundle
+# (@deepseek-ai/dsh-experimental-voice-input-bundle). Keep that bundle enabled: its
+# `speech-to-text` row supplies ctx.speechToText, the registry every model row here
+# registers into, and our service relays selection/preparation through it. We
+# deliberately do not insert those rows again (a second service instance would fail).
+#
+# Row config:
+#   bvi-service  dataRoot  absolute state directory (config.json, preferences)
+#   bvi-local    dataRoot  absolute model directory (downloaded sherpa-onnx models)
+- insert:
+    - id: bvi-service
+      name: '@ds-hu/dsh-bvi-service'
+      config:
+        dataRoot: !!js dshHomePath('better-voice-input')
+
+    - id: bvi-cloud
+      name: '@ds-hu/dsh-bvi-cloud'
+
+    - id: bvi-local
+      name: '@ds-hu/dsh-bvi-local'
+      config:
+        dataRoot: !!js dshHomePath('better-voice-input', 'models')
+
+    - id: bvi-input
+      name: '@ds-hu/dsh-bvi-input'

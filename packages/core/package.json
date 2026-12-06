@@ -1,0 +1,35 @@
+{
+  "name": "@ds-hu/dsh-bvi-core",
+  "version": "0.1.0",
+  "description": "Shared host library for dsh-better-voice-input: the provider config store, WAV intake helpers, HTTP request builders and the local-model catalog. A library, never a Loader row: it declares neither dsh.bundle nor dsh.client.",
+  "type": "module",
+  "main": "lib/index.js",
+  "exports": {
+    ".": "./lib/index.js",
+    "./*": "./lib/*",
+    "./package.json": "./package.json"
+  },
+  "engines": {
+    "node": ">=20.19.0",
+    "dsh": ">=0.2.2-rc.5 <0.3.0"
+  },
+  "peerDependencies": {
+    "@deepseek-ai/cordis": "^4.0.2"
+  },
+  "peerDependenciesMeta": {
+    "@deepseek-ai/cordis": {
+      "optional": true
+    }
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/ds-hu/dsh-better-voice-input.git",
+    "directory": "packages/core"
+  },
+  "license": "MIT",
+  "files": [
+    "lib",
+    "LICENSE",
+    "NOTICE"
+  ]
+}

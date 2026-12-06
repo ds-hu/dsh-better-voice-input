@@ -1,0 +1,43 @@
+{
+  "name": "@ds-hu/dsh-bvi-local",
+  "version": "0.1.0",
+  "description": "More speech models, local: SenseVoice, FunASR Nano, Qwen3-ASR, Parakeet, GigaAM, FireRedASR and X-ASR run on this machine through sherpa-onnx; models download and verify on first use.",
+  "type": "module",
+  "main": "lib/index.js",
+  "exports": {
+    ".": "./lib/index.js",
+    "./locale/*.json": "./locale/*.json",
+    "./icon": "./icon.svg",
+    "./package.json": "./package.json"
+  },
+  "icon": "./icon.svg",
+  "dependencies": {
+    "@ds-hu/dsh-bvi-core": "0.1.0",
+    "sherpa-onnx-node": "^1.13.8"
+  },
+  "peerDependencies": {
+    "@deepseek-ai/cordis": "^4.0.2"
+  },
+  "peerDependenciesMeta": {
+    "@deepseek-ai/cordis": {
+      "optional": true
+    }
+  },
+  "engines": {
+    "node": ">=20.19.0",
+    "dsh": ">=0.2.2-rc.5 <0.3.0"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/ds-hu/dsh-better-voice-input.git",
+    "directory": "packages/local"
+  },
+  "license": "MIT",
+  "files": [
+    "lib",
+    "locale/*.json",
+    "icon.svg",
+    "LICENSE",
+    "NOTICE"
+  ]
+}

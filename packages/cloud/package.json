@@ -1,0 +1,42 @@
+{
+  "name": "@ds-hu/dsh-bvi-cloud",
+  "version": "0.1.0",
+  "description": "More speech models, cloud: registers 14 cloud speech-recognition providers (OpenAI, Volcengine, DashScope, Tencent, Zhipu, SiliconFlow, ElevenLabs, Gemini, Soniox and more) into the official experimental speech-to-text service.",
+  "type": "module",
+  "main": "lib/index.js",
+  "exports": {
+    ".": "./lib/index.js",
+    "./locale/*.json": "./locale/*.json",
+    "./icon": "./icon.svg",
+    "./package.json": "./package.json"
+  },
+  "icon": "./icon.svg",
+  "dependencies": {
+    "@ds-hu/dsh-bvi-core": "0.1.0"
+  },
+  "peerDependencies": {
+    "@deepseek-ai/cordis": "^4.0.2"
+  },
+  "peerDependenciesMeta": {
+    "@deepseek-ai/cordis": {
+      "optional": true
+    }
+  },
+  "engines": {
+    "node": ">=20.19.0",
+    "dsh": ">=0.2.2-rc.5 <0.3.0"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/ds-hu/dsh-better-voice-input.git",
+    "directory": "packages/cloud"
+  },
+  "license": "MIT",
+  "files": [
+    "lib",
+    "locale/*.json",
+    "icon.svg",
+    "LICENSE",
+    "NOTICE"
+  ]
+}

@@ -1,0 +1,6 @@
+{
+  "meta": {
+    "title": "更多语音识别模型 · 本地",
+    "description": "把 7 个在本机运行（sherpa-onnx）的语音模型注册进官方语音识别服务：SenseVoice、FunASR Nano、Qwen3-ASR、Parakeet、GigaAM、FireRedASR、X-ASR。模型在首次使用时下载并校验。"
+  }
+}
