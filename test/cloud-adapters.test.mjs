@@ -214,7 +214,7 @@ const SUCCESS_FIXTURES = {
     text: 'hello',
   },
   mimo: { body: { choices: [{ message: { content: 'hello' } }] }, text: 'hello' },
-  tencent: { body: { code: 0, flash_result: [{ text: 'hello' }, { text: ' world' }] }, text: 'hello' },
+  tencent: { body: { code: 0, flash_result: [{ text: 'hello' }, { text: ' world' }] }, text: 'hello\nworld' },
   stepaudio: { body: { text: 'hello' }, text: 'hello' },
   zhipu: { body: { text: 'hello' }, text: 'hello' },
   cohere: { body: { text: 'hello' }, text: 'hello' },
