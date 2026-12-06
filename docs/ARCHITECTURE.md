@@ -148,7 +148,8 @@ official `VoicePreparation` page pattern. Sections:
 3. **本地模型** — one card per family: variant selector, download / cancel / progress, runtime
    readiness, languages and disk/memory estimate.
 4. **交互** — release action (insert draft / send, default insert), hold delay, slide-up cancel
-   distance, composer placeholder hint (“发消息或按住说话”), first-run hint reset.
+   distance, composer placeholder hint (`composerHint`, default on: “发消息或按住说话”), first-run
+   hint reset.
 5. **说明** — audio destination per provider (cloud upload vs local), dependency on the
    official plugin, where data is written.
 

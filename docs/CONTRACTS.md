@@ -7,51 +7,82 @@ imported across packages and asserted by tests. Plain ESM, JSDoc only.
 
 ```js
 // lib/index.js re-exports the modules below.
-export { CONFIG_VERSION, defaultConfig, resolveDataRoot, readConfig, writeConfig, updateConfig,
-         defaultPreferences, sanitizePreferences, maskSecret } from './config-store.js'
+export { CONFIG_VERSION, ConfigError, defaultConfig, resolveDataRoot, readConfig, writeConfig,
+         updateConfig, defaultPreferences, sanitizePreferences, maskSecret } from './config-store.js'
 export { WavError, parseWav, validateWav, wavToFloat32, wavToPcm16, encodeWav, resampleLinear,
          MAX_WAV_BYTES } from './wav.js'
-export { ProviderError, fetchJson, postJson, postMultipart, timeoutSignal } from './http.js'
+export { PROVIDER_ERROR_CODES, ProviderError, fetchJson, postJson, postMultipart,
+         timeoutSignal } from './http.js'
 export { createCloudProvider, readProviderSettings } from './cloud-provider.js'
 export { CLOUD_CATALOG } from './catalog/cloud.js'
-export { LOCAL_MODELS } from './catalog/local.js'
+export { LOCAL_MODELS, SHARED_ASSETS } from './catalog/local.js'
 ```
+
+`core` is a library, never a Loader row: it declares neither `dsh.bundle` nor `dsh.client`.
 
 ### config-store.js
 
-- `defaultConfig()` → `{ version: 1, providers: {}, local: {}, preferences: {...} }`.
-- `resolveDataRoot(config)` → `config?.dataRoot` or `<os.homedir()>/.dsh/better-voice-input`.
-- `readConfig(dataRoot)` → parsed config deep-merged over defaults; a missing file is the
-  default config; a corrupt file throws `ConfigError` (never silently rewrites).
-- `updateConfig(dataRoot, mutate)` → serialize read-modify-write within the process, write
-  atomically (`.config.json.<pid>.<rand>.tmp` + `rename`, file `0600`, dir `0700`) and return
-  the next config. `mutate` receives a structured clone and may be async.
-- `defaultPreferences()` → `{ releaseAction: 'insert', holdDelayMs: 280, cancelDistancePx: 72,
-  hintDismissed: false }`.
-- `sanitizePreferences(patch, base)` → validated next preferences:
+One JSON document per data root (`<dataRoot>/config.json`):
+
+```js
+{
+  version: 1,
+  providers: { 'bvi-cloud-openai': { apiKey: '…', baseURL: '…', model: '…' } },
+  local:     { 'bvi-local-sensevoice': { variant: 'small-int8' } },
+  preferences: { releaseAction: 'insert', holdDelayMs: 280, cancelDistancePx: 72,
+                 hintDismissed: false, composerHint: true },
+}
+```
+
+- `resolveDataRoot(input)` — accepts an explicit absolute/relative path or `{ dataRoot }` and
+  returns it resolved. The library **never guesses a home directory**: a missing root throws
+  `ConfigError('missing-data-root')`. The service row resolves the root before calling it
+  (`config.dataRoot`, else `ctx.get('dshHomePath')('better-voice-input')`).
+- `defaultConfig()` — `{ version: 1, providers: {}, local: {}, preferences: defaultPreferences() }`.
+- `defaultPreferences()` — the five keys above; `composerHint` defaults to `true` (the composer
+  shows the “发消息或按住说话” hint until the user hides it in the settings page).
+- `readConfig(dataRoot)` — missing file → default config; unknown keys are dropped; each invalid
+  preference falls back to its default (tolerant read). A structurally corrupt document throws
+  `ConfigError` with code `invalid-json`, `invalid-config`, `unsupported-version` or
+  `read-failed` — it is never silently rewritten.
+- `writeConfig(dataRoot, config)` — validates, writes atomically (`<pid>.<rand>.tmp` + `rename`),
+  directory `0700`, file `0600`; throws `ConfigError('write-failed')` on I/O errors.
+- `updateConfig(dataRoot, mutate)` — serialized read-modify-write per data root (one promise
+  chain), passes a `structuredClone` to `mutate` (sync or async), persists the returned value and
+  returns the next document. A rejected mutation does not break the queue.
+- `sanitizePreferences(patch, base)` — strict validation for the HTTP path: known keys only,
   `releaseAction ∈ {'insert','send'}`, `holdDelayMs ∈ [150, 1000]`, `cancelDistancePx ∈ [40, 200]`,
-  `hintDismissed: boolean`; unknown keys are ignored, invalid values throw `ConfigError`.
-- `maskSecret(value)` → `'sk-…4f2a'` style (empty → `''`); never returns the full value.
+  `hintDismissed`/`composerHint` booleans; invalid known values throw
+  `ConfigError('invalid-preferences')`.
+- `maskSecret(value)` — `''` for an empty value, `'…'` for short ones, otherwise
+  `first3…last4`; never returns the full value.
 
 ### wav.js
 
-Canonical intake is a 16 kHz mono PCM16 WAV written by the browser.
+Canonical intake is a 16 kHz mono PCM16 WAV written by the browser recorder.
 
+- `MAX_WAV_BYTES = 4 * 1024 * 1024` (the service may lower it through `limits`).
+- `parseWav(bytes)` → `{ sampleRate, channels, bitsPerSample, audioFormat, dataOffset,
+  dataBytes, byteLength }`; walks RIFF chunks (extra chunks and word padding are accepted) and
+  rejects a header whose declared sizes disagree with the bytes.
 - `validateWav(bytes, { maxAudioBytes, maxDurationSeconds })` → `{ sampleRate, channels,
-  bitsPerSample, durationSeconds, dataBytes }`; throws `WavError(code, message)` with
-  `code ∈ {'too-large','not-wav','unsupported-format','empty','too-long'}`.
-- `parseWav(bytes)` / `wavToPcm16(bytes)` / `wavToFloat32(bytes)` / `encodeWav(samples, sampleRate)`
-  / `resampleLinear(samples, fromRate, toRate)` — pure, no Node built-ins beyond typed arrays.
-- `MAX_WAV_BYTES = 4 * 1024 * 1024` (official default; the service may lower it).
+  bitsPerSample, durationSeconds, dataBytes }`; `WavError.code ∈ {'empty','too-large','not-wav',
+  'unsupported-format','too-long'}` (format must be PCM16 mono 16 kHz; max duration default 120 s).
+- `wavToPcm16` / `wavToFloat32` (mono `[-1,1]`) / `encodeWav(samples, sampleRate)` /
+  `resampleLinear(samples, fromRate, toRate)` — pure typed-array helpers, no Node built-ins.
 
 ### http.js
 
-- `ProviderError extends Error` with `code` (`'missing-credential' | 'http' | 'timeout' |
-  'network' | 'parse' | 'unsupported'`) and optional `status`.
-- `fetchJson(url, init, { timeoutMs = 30_000, fetchImpl = fetch })` → `{ status, headers, body,
-  text }`; never throws on HTTP status, throws `ProviderError('network'|'timeout')` otherwise.
-- `postJson` / `postMultipart(url, fields, fileField, file, init)` wrappers.
-- `timeoutSignal(signal, ms)` → `AbortSignal` merged with the caller's signal.
+- `ProviderError extends Error` with `code ∈ PROVIDER_ERROR_CODES = ['missing-credential', 'http',
+  'timeout', 'network', 'parse', 'unsupported']` and optional `status`.
+- `fetchJson(url, init, { timeoutMs = 30_000, fetchImpl = fetch })` → `{ status,
+  headers /* lowercase plain object */, body /* parsed JSON or undefined */, text }`. A non-2xx
+  status is a normal result; the vendor adapter decides whether to parse the error body. Transport
+  failures become `ProviderError('network')`, a fired timeout becomes `ProviderError('timeout')`,
+  and the caller's own abort is rethrown unchanged.
+- `postJson` / `postMultipart(url, fields, fileField, file, init)` — request envelopes; the
+  multipart helper never sets a manual `Content-Type` (the runtime owns the boundary).
+- `timeoutSignal(signal, ms)` — merges the caller signal with `AbortSignal.timeout(ms)`.
 
 ### cloud-provider.js
 
@@ -61,127 +92,209 @@ object from a **runtime descriptor** (metadata + one of `buildRequest`/`parseRes
 
 ```js
 {
-  info: descriptor.info,             // { id, name, location, languages, setupEstimate? }
+  info: { id, name, location: 'cloud', languages, setupEstimate?, downloadSources? },
   async transcribe({ audio, language }, signal) {
-    const config = await readConfig()
+    const config = await readConfig()                       // re-read per recording
     const { settings, missing } = readProviderSettings(config, descriptor, env)
-    // missing required field -> ProviderError('missing-credential', 'missing: apiKey')
+    if (missing.length > 0) throw ProviderError('missing-credential', 'Missing required setting: …')
     if (descriptor.execute) return await descriptor.execute({ settings, wav: audio, language, signal, fetchImpl })
     const request = await descriptor.buildRequest({ settings, wav: audio, language })
     const response = await fetchJson(request.url, { ...request.init, signal }, { fetchImpl })
-    return descriptor.parseResponse(response)            // { text, audioSeconds?, inferenceSeconds? }
+    return descriptor.parseResponse(response)                // { text, audioSeconds?, inferenceSeconds? }
   },
 }
 ```
 
-- `readProviderSettings(config, descriptor, env)` is a pure core helper: merges descriptor field
-  defaults, `config.providers[descriptor.id]`, then `env[field.env]`; returns
-  `{ settings, missing }` where `missing` lists required keys that no source provides.
-- `createCloudProvider` fills `audioSeconds` from the WAV header when the adapter omits it and
-  maps non-provider failures to `ProviderError('network'|'timeout'|'parse'|'unsupported')`.
-- `execute` exists for the one multi-step vendor (Soniox upload → create → poll → transcript):
-  it receives `signal` and `fetchImpl`, and owns best-effort cleanup of remote resources.
-  The 13 single-request vendors use `buildRequest` + `parseResponse` only.
+- `readProviderSettings(config, descriptor, env)` is a pure helper. Priority (lowest first):
+  field `default`, then `env[field.env]`, then the saved `config.providers[descriptor.id]` value
+  (the user's saved value wins; an empty string counts as “not set” and falls back to the
+  environment again). Returns `{ settings, missing }` where `missing` lists required keys as
+  `{ key, env? }`. Saved keys without a field descriptor are kept for the adapter.
+- The factory trims the transcript text, falls back to the WAV header for `audioSeconds` and to
+  the elapsed wall time for `inferenceSeconds`, and maps unexpected adapter errors to
+  `ProviderError('parse'|'unsupported')`; `ProviderError`s and caller aborts pass through
+  unchanged. The adapter owns the vendor wire format and the vendor error messages.
+- The 13 single-request vendors use `buildRequest` + `parseResponse`. Soniox (`execute`) owns its
+  own upload → create → poll → transcript sequence, receives `signal`/`fetchImpl` and cleans up
+  remote resources best-effort.
 
 ### catalog/cloud.js (metadata, owned by `packages/cloud`)
 
 `CLOUD_CATALOG` exports **data only** — the single source of provider identity, settings form,
-languages and docs. `core` must not import `packages/cloud` (one-way dependency), and published
-tarballs cannot resolve sibling workspace paths, so request/response code stays in the cloud
-package and is attached to these records there:
+languages and docs. `core` must not import `packages/cloud` (one-way dependency) and a published
+`core` tarball cannot resolve sibling workspace paths, so the request/response code stays in the
+cloud package and is joined with these records there:
 
 ```js
 {
-  id: 'bvi-cloud-openai', vendor: 'openai',
+  id: 'bvi-cloud-openai', vendor: 'openai', location: 'cloud',
   name: { zh: 'OpenAI 语音识别', en: 'OpenAI speech recognition' },
-  location: 'cloud',
   languages: ['auto', 'zh', 'en', ...],
   docs: 'https://platform.openai.com/docs/guides/speech-to-text',
   env: ['OPENAI_API_KEY'],
   fields: [
-    { key: 'apiKey', type: 'secret', required: true, label: { zh: 'API Key', en: 'API key' }, env: 'OPENAI_API_KEY' },
+    { key: 'apiKey', type: 'secret', required: true, env: 'OPENAI_API_KEY',
+      label: { zh: 'API Key', en: 'API key' } },
     { key: 'baseURL', type: 'url', default: 'https://api.openai.com/v1', label: {...} },
     { key: 'model', type: 'text', default: 'gpt-4o-transcribe', label: {...} },
+    { key: 'mode', type: 'select', default: 'fast', label: {...},
+      options: [{ value: 'fast', label: { zh: '快速', en: 'Fast' } }] },
   ],
   info: { id, name, location, languages },   // name is the zh display name
 }
 ```
 
-`packages/cloud/lib/catalog.js` must export `createCloudDescriptors()` (or equivalent) that joins
-each catalog record with its adapter and returns the runtime descriptors consumed by
-`createCloudProvider`. The service renders the settings form from the metadata records only.
+The 14 vendors are the documented ones in `docs/research/cloud-providers.md`. The provider id is
+`bvi-cloud-<vendor>`. `packages/cloud/lib/catalog.js` joins each record with its adapter
+(`createCloudDescriptors()` / `CLOUD_DESCRIPTORS` / `getCloudDescriptor(id)`) to build the runtime
+descriptors consumed by `createCloudProvider`.
 
-### catalog/local.js (owned by `packages/local`)
+### catalog/local.js (metadata, owned by `packages/local`)
 
-`LOCAL_MODELS` describes the seven model families:
+`LOCAL_MODELS` lists the seven sherpa-onnx families (11 variants) and `SHARED_ASSETS` the Silero
+VAD / optional punctuation assets. The file is **data only** (no functions, no Node APIs) and
+physically lives in `core` so the service can render the local-model settings page without
+depending on the local row; its owner is `packages/local`, which turns `runtime` into the
+sherpa-onnx configuration inside its worker:
 
 ```js
 {
-  id: 'bvi-local-sensevoice', family: 'sensevoice',
-  name: { zh, en },
-  languages: ['auto', 'zh', 'en', 'ja', 'ko', 'yue'],
-  docs: 'https://...',
-  variants: [{ id, label: { zh, en }, bytes, files: [{ name, bytes, sha256, url, mirrorURL? }] }],
+  id: 'bvi-local-sensevoice', family: 'sensevoice', location: 'host-local',
+  name: { zh, en }, languages: ['auto', 'zh', 'en', 'ja', 'ko', 'yue'],
+  docs: 'https://…',
+  downloadSources: ['https://huggingface.co', 'https://hf-mirror.com'],
   defaultVariant: 'small-int8',
-  runtime: { kind: 'offline' | 'online' },
+  runtime: { kind: 'offline' | 'online', threads, vad, segmentation },
   setupEstimate: { recommendedDiskBytes, expectedMemoryBytes, minimumMinutes, maximumMinutes },
+  variants: [{
+    id, label: { zh, en }, bytes,
+    files: [{ name, relativePath, bytes, sha256, url, mirrorURL? }],
+  }],
 }
 ```
 
-The file is **data only** (no functions, no Node APIs): `packages/local` builds the sherpa-onnx
-`OfflineRecognizer`/`OnlineRecognizer` configuration literals from it inside its worker adapters.
-As with `catalog/cloud.js`, the module physically lives in `core` (so the service can render the
-settings page without depending on the local package) and is owned by `packages/local`; the
-release workflow publishes every package at the same version, so catalog edits ship in the same
-release as their adapters.
+`SHARED_ASSETS` carries the same `files`/`bytes`/`sha256` shape for the assets every family
+shares. Variant selection is stored in `config.local[id].variant`; the service forwards it to the
+local provider as `ctx.speechToText.prepare(id, { variant })` (the official seam passes the
+options object through unchanged) so a custom data root cannot desynchronize the download from
+the settings page.
 
 ## `@ds-hu/dsh-bvi-service` (host + client)
 
 ### Host (`lib/index.js`)
 
-`inject = ['webServer']`; the speech registry is optional (`ctx.get('speechToText')` or a scoped
-`ctx.inject`). Registers one prefix route with `ctx.webServer.register({ kind: 'prefix',
-path: '/better-voice-input/api', handler })` and removes it on dispose. HTTP contract: see
-`docs/ARCHITECTURE.md` §3.5. State response shape (frozen; the client and tests rely on it):
+`name = 'bvi-service'`, `inject = ['connection']`; the speech registry is optional and read with
+`ctx.get('speechToText')` so the settings page still loads while the official experimental voice
+input bundle is disabled.
+
+`apply(ctx, config)` resolves the data root (`config.dataRoot`, else
+`ctx.get('dshHomePath')('better-voice-input')`; both go through `resolveDataRoot`), loads the two
+catalogs tolerantly (`import.meta.resolve` + `existsSync`; a missing component package means an
+empty list, a present-but-broken catalog rejects the row), then registers **seven exact Fetch
+routes** with `ctx.connection.fetch.register({ path, methods, requestBody: 'buffered', fetch })`
+inside `ctx.effect`. The Connection layer owns the Host/Origin fence and browser authentication
+(the owner Peer), so the handlers contain no hand-written same-origin check.
+
+| Method + path | Request | Purpose |
+| --- | --- | --- |
+| `GET /api/better-voice-input/state` | — | provider views, masked config, catalogs, install state, preferences, limits, dependency status |
+| `POST /api/better-voice-input/config` | `{ providerId, values }` | validate against the catalog field descriptors and persist |
+| `POST /api/better-voice-input/select` | `{ providerId, language }` | `ctx.speechToText.configure(patch)` |
+| `POST /api/better-voice-input/prepare` | `{ providerId, downloadSource? }` | `ctx.speechToText.prepare(id, { variant?, downloadSource? })` |
+| `POST /api/better-voice-input/cancel-preparation` | `{ providerId }` | `ctx.speechToText.cancelPreparation(id)` |
+| `POST /api/better-voice-input/transcribe?language=…` | raw `audio/wav` (≤ 8 MiB) | validate canonical WAV, `ctx.speechToText.transcribe`, `{ ok: true, text, audioSeconds, inferenceSeconds }` |
+| `POST /api/better-voice-input/preferences` | partial preferences | validate with `sanitizePreferences` and persist |
+
+Body limits: JSON mutations 64 KiB (`MAX_JSON_BODY_BYTES`), transcribe 8 MiB
+(`MAX_TRANSCRIBE_BODY_BYTES`), audio then capped by `limits.maxAudioBytes` after the WAV header is
+checked. `/transcribe` also accepts the JSON compatibility form `{ audioBase64, language?,
+providerId? }` for tests and non-browser callers.
+
+Success is HTTP 2xx with `{ ok: true, ... }`; failure is a non-2xx with
+`{ ok: false, code, message }`, where the code is stable (`audio-*`, `provider-*`,
+`invalid-*`, `config-error`, `dependency-missing`, `unknown-provider`, `body-too-large`,
+`unsupported-media-type`, `cancelled`, `internal`, …).
+
+`GET /state` document (frozen; the settings page and the input component rely on it):
 
 ```json
 {
   "ok": true,
   "dependency": { "speechToText": true },
-  "providers": [{ "id": "bvi-cloud-openai", "name": "…", "location": "cloud", "languages": [],
-                  "preparation": { "phase": "ready", "progress": 100 } }],
-  "selection": { "providerId": "sensevoice-local", "language": "auto" },
-  "config": { "bvi-cloud-openai": { "configured": true, "fields": { "apiKey": "sk-…4f2a", "baseURL": "…" } } },
-  "cloud":   [{ "id": "bvi-cloud-openai", "name": {"zh":"…","en":"…"}, "languages": [], "env": [], "fields": [], "docs": "…", "configured": true }],
-  "local":   [{ "id": "bvi-local-sensevoice", "name": {}, "languages": [], "variants": [], "defaultVariant": "…", "install": {"phase": "unprepared"} }],
+  "providers": [{ "id": "bvi-cloud-openai", "name": "…", "location": "cloud",
+                  "languages": ["auto", "zh"],
+                  "preparation": { "phase": "ready" } }],
+  "selection": { "providerId": "bvi-cloud-openai", "language": "zh" },
+  "config": { "bvi-cloud-openai": { "configured": true,
+              "fields": { "apiKey": "sk-…4f2a", "baseURL": "…" } } },
+  "cloud":   [{ "id": "bvi-cloud-openai", "name": { "zh": "…", "en": "…" },
+                "languages": [], "env": [], "fields": [], "docs": "…", "configured": true }],
+  "local":   [{ "id": "bvi-local-sensevoice", "name": { "zh": "…", "en": "…" },
+                "languages": [], "variants": [], "defaultVariant": "…", "variant": "…",
+                "downloadSources": [], "install": { "phase": "unprepared" } }],
   "preferences": { "releaseAction": "insert", "holdDelayMs": 280, "cancelDistancePx": 72,
                    "hintDismissed": false, "composerHint": true },
   "limits": { "maxAudioBytes": 4194304, "maxDurationSeconds": 120 }
 }
 ```
 
-`local[].install` is the official `preparation` state for that provider from
-`speechToText.snapshot()` (`null`/`unprepared` when unavailable).
+`providers[].preparation` is normalized for the browser: in-flight official phases
+(`downloading`, `checking`, `loading`, `cancelling`) become `preparing` with an integer
+`progress` 0–100 when the download totals are known; `phase: 'failed'` carries `error`; other
+phases pass through (`ready`, `standby`, `waking`, `unprepared`, `cancelled`). `local[].install`
+uses the same normalization for the local provider's official preparation state
+(`{ phase: 'unprepared' }` while the row is not registered). Secrets only ever appear masked.
+
+`lib/api.js` is the testable half: `createApi({ store, catalogs, getSpeech, env, logger, limits })`
+returns `state`, `saveConfig`, `select`, `prepare`, `cancelPreparation`, `transcribe` and
+`savePreferences`; `toErrorPayload(error)` maps `ApiError` / `WavError` / `ProviderError` /
+`ConfigError` / aborts to the HTTP status and envelope above. `lib/store.js` wraps the data root
+in `read()`/`update()`.
 
 ### Client (`lib/client.js`)
 
-Registers `plugins.bundle.config` (keyed by `@ds-hu/dsh-better-voice-input`) with the settings
-page. Polls `GET /state`; mutations as in §3.5. No Harness client imports; local controls only.
+A classic lazy-CJS module (`window.__ModuleLoader__.load({ id, factory })`, `require('react')`
+only). `apply(ctx)` registers the zh/en dictionaries (`ctx.locale.register(NS, …)`), a
+module-owned `<style data-plugin="@ds-hu/dsh-better-voice-input">` using theme tokens only, and the
+bundle configuration page:
+
+```js
+ctx.slots.inject('plugins.bundle.config', () =>
+  ctx.slots.register({ name: 'plugins.bundle.config', key: '@ds-hu/dsh-better-voice-input',
+                       locale: 'better-voice-input' }, SettingsPage))
+```
+
+The owner passes `{ view: 'summary' | 'page' }` and no `form`, so the page draws its own form and
+persists through the HTTP API above (`GET /state` once on open, then polls every 1.5 s while a
+local model is preparing). Sections: dependency status, default provider/language, cloud vendor
+cards (write-only + masked secrets, env fallback hint, docs link), local model cards (variant,
+download/cancel/progress, estimate), composer preferences (`releaseAction`, `holdDelayMs`,
+`cancelDistancePx`, `composerHint`, first-run hint reset) and a notes card. The summary view shows
+the configured cloud/local counts.
 
 ## `@ds-hu/dsh-bvi-input` (client)
 
 `lib/client.js` registers the hold-to-talk component into `conversation.input.overlay`
-(id `bvi-input`). It talks only to the service HTTP API (`/better-voice-input/api/state` and
-`/transcribe`). Gesture, overlay and audio rules: `docs/ARCHITECTURE.md` §4.
+(id `bvi-input`). It talks only to the service API (`GET /api/better-voice-input/state`,
+`POST /api/better-voice-input/prepare`, `POST /api/better-voice-input/cancel-preparation`,
+`POST /api/better-voice-input/transcribe?language=…`). Gesture, overlay and audio rules:
+`docs/ARCHITECTURE.md` §4.
 
 ## Testing seams
 
-Every module is testable without native dependencies:
+Every module is testable without native dependencies and without a host process:
 
-- cloud adapters: `createCloudProvider` with a fake `fetchImpl` + `readSettings`.
-- local catalog/config builders: pure `runtime.configure(paths)` objects; no native load.
-- service: `createApi({ store, speech, logger })` handler invoked with fake `IncomingMessage`
-  objects and a `res.writeHead/res.end` capture.
-- client modules: loaded by `test/client-harness.mjs`, a `vm` context that captures
-  `window.__ModuleLoader__.load({ id, factory })`, calls `factory(require)` with React stubs,
-  and returns the plugin object plus any exported test hooks.
+- `core`: `node:test` with temporary data roots and fake `fetch` implementations; no native code.
+- cloud adapters: `createCloudProvider` with a fake `fetchImpl` + `readConfig`/`env` fixtures;
+  `test/cloud-adapters.test.mjs` imports the adapter modules and the shared data catalog.
+- local catalog: data-only invariants (paths, byte counts, digests); no model download.
+- service logic: `createApi` with an in-memory store, fake catalog arrays and a fake
+  `ctx.speechToText` registry (`test/service-api.test.mjs`).
+- service host: `apply(ctx, { dataRoot })` with a fake Cordis context whose
+  `connection.fetch.register` records the routes; the tests drive the handlers with Fetch
+  `Request`/`Response` objects (`test/service-host.test.mjs`).
+- browser entries: `test/client-harness.mjs` evaluates the classic script in a `vm` context,
+  captures `window.__ModuleLoader__.load({ id, factory })`, calls `factory(require)` with a
+  minimal React hook runtime, a fake document, fake timers and a fetch stub, and exposes the
+  rendered tree plus the static contract (module id, required modules, dictionaries, styles,
+  slot registration). The settings page and the input component are covered this way.
