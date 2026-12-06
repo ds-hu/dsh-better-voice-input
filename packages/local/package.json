@@ -12,7 +12,7 @@
   },
   "icon": "./icon.svg",
   "dependencies": {
-    "@ds-hu/dsh-bvi-core": "0.1.0",
+    "@ds-hu/dsh-bvi-core": "0.2.0",
     "sherpa-onnx-node": "^1.13.8"
   },
   "peerDependencies": {

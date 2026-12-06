@@ -13,7 +13,7 @@
   },
   "icon": "./icon.svg",
   "dependencies": {
-    "@ds-hu/dsh-bvi-core": "0.1.0"
+    "@ds-hu/dsh-bvi-core": "0.2.0"
   },
   "peerDependencies": {
     "@deepseek-ai/cordis": "^4.0.2"
